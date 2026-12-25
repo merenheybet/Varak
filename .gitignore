@@ -8,3 +8,5 @@ target/
 # Models and private test pages
 models/
 testdata/private/
+bench/results/
+.venv-ane/

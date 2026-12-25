@@ -1,0 +1,95 @@
+"""Runs one model in a local llama-server and talks to it."""
+
+import base64
+import io
+import socket
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+from PIL import Image
+
+
+def chat_payload(
+    prompt: str, image: Image.Image | None = None, schema: dict | None = None
+) -> dict:
+    content: list[dict] = []
+    if image is not None:
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG")
+        data = base64.b64encode(buffer.getvalue()).decode()
+        content.append(
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}
+        )
+    content.append({"type": "text", "text": prompt})
+    payload = {
+        "messages": [{"role": "user", "content": content}],
+        "temperature": 0,
+        "max_tokens": 4096,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    if schema is not None:
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "result", "strict": True, "schema": schema},
+        }
+    return payload
+
+
+class LlamaServer:
+    def __init__(self, model: Path, projector: Path | None = None):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        command = ["llama-server", "-m", str(model), "-c", "8192", "-np", "1"]
+        command += ["--host", "127.0.0.1", "--port", str(port), "--reasoning", "off"]
+        if projector:
+            command += ["--mmproj", str(projector), "--image-max-tokens", "4096"]
+        self._log = tempfile.TemporaryFile("w+")
+        self._client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=600)
+        self._process = subprocess.Popen(
+            command, stdout=self._log, stderr=subprocess.STDOUT
+        )
+        try:
+            self._wait_until_ready()
+        except BaseException:
+            self.close()
+            raise
+
+    def _wait_until_ready(self) -> None:
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            if self._process.poll() is not None:
+                self._log.seek(0)
+                raise RuntimeError(f"llama-server stopped:\n{self._log.read()[-3000:]}")
+            try:
+                if self._client.get("/health").status_code == 200:
+                    return
+            except httpx.TransportError:
+                pass
+            time.sleep(0.3)
+        raise TimeoutError("llama-server did not become ready")
+
+    def ask(
+        self, prompt: str, image: Image.Image | None = None, schema: dict | None = None
+    ) -> str:
+        response = self._client.post(
+            "/v1/chat/completions", json=chat_payload(prompt, image, schema)
+        )
+        response.raise_for_status()
+        choice = response.json()["choices"][0]
+        if choice["finish_reason"] == "length":
+            raise RuntimeError("answer was cut off, often a sign of endless repetition")
+        return choice["message"]["content"]
+
+    def close(self) -> None:
+        self._client.close()
+        self._process.terminate()
+        try:
+            self._process.wait(10)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
+            self._process.wait()
+        self._log.close()

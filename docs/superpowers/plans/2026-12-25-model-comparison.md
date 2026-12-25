@@ -6,7 +6,7 @@
 
 **Architecture:** A standalone command-line tool in `bench/`. OCR results are saved as JSON, so correction and scoring can be repeated without running OCR again. Scoring is separate from running models. The app will not import this tool.
 
-**Tech Stack:** Python 3.12, uv, RapidOCR (PP-OCR on ONNX Runtime), llama.cpp, LiteRT-LM, pytest.
+**Tech Stack:** Python 3.14 with venv, RapidOCR (PP-OCR on ONNX Runtime), llama.cpp, LiteRT-LM, pytest.
 
 **Spec:** `docs/superpowers/specs/2026-12-25-ocrllm-design.md`, phase 1.
 
@@ -20,6 +20,7 @@
 | `ppocr6` | PP-OCRv6 medium, finds and reads lines | Latin, Japanese |
 | `paddlevl-page`, `paddlevl-lines` | PaddleOCR-VL 1.8 on whole pages, or on lines found by PP-OCRv5 | all four |
 | `nuqta-page`, `nuqta-lines` | Nuqta 4B, same two ways | Arabic |
+| `nuqta-small-page`, `nuqta-small-lines` | Nuqta 0.8B, same two ways | Arabic |
 
 The `-lines` variants matter most for the app: used this way, whole-page vision models return text without positions, and the two linked panes need positions.
 
@@ -42,12 +43,13 @@ Correction: `gemma-e4b` and `qwen-4b` on llama.cpp, `gemma-e2b-gpu` and `gemma-e
 
 ## Before starting
 
-Needs about 20 GB of free disk space for models. Installs two tools with Homebrew:
+Needs Python 3.14 and llama.cpp, both from Homebrew:
 
 ```bash
-brew install uv llama.cpp
-uv --version && llama-server --version
+python3.14 --version && llama-server --version
 ```
+
+**Storage limit: 10 GB.** All models together would take about 19 GB, so each one is deleted with `ocrbench forget` once its results are saved and checked. Results are small and are kept.
 
 All commands start from the repository root. Run model comparisons one at a time: parallel runs would distort timings and could exhaust 16 GB of memory.
 
@@ -59,9 +61,9 @@ All commands start from the repository root. Run model comparisons one at a time
 - Create: `bench/src/ocrbench/metrics.py`
 - Test: `bench/tests/test_metrics.py`
 
-- [ ] **Step 0: Create the project**
+- [x] **Step 0: Create the project**
 
-Append `bench/results/` to `.gitignore`, since results contain text from private pages. Create an empty `bench/src/ocrbench/__init__.py` and this file:
+Append `bench/results/` to `.gitignore`, since results contain text from private pages. Also append `.venv-ane/`. Create an empty `bench/src/ocrbench/__init__.py` and this file:
 
 `bench/pyproject.toml`:
 
@@ -69,7 +71,7 @@ Append `bench/results/` to `.gitignore`, since results contain text from private
 [project]
 name = "ocrbench"
 version = "0.1.0"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12"
 dependencies = [
   "huggingface-hub>=0.30",
   "httpx>=0.28",
@@ -82,13 +84,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+dev = ["pytest>=8"]
 litert = ["litert-lm-api==0.21.0"]
 
 [project.scripts]
 ocrbench = "ocrbench.cli:main"
-
-[dependency-groups]
-dev = ["pytest>=8"]
 
 [build-system]
 requires = ["hatchling"]
@@ -98,7 +98,17 @@ build-backend = "hatchling.build"
 packages = ["src/ocrbench"]
 ````
 
-- [ ] **Step 1: Write the failing test**
+Then create the environment and record the exact versions:
+
+```bash
+cd bench
+python3.14 -m venv .venv
+.venv/bin/pip install -e '.[dev,litert]'
+.venv/bin/pip freeze --exclude-editable > requirements.lock
+```
+
+To repeat this setup later, run `.venv/bin/pip install -r requirements.lock -e .`.
+- [x] **Step 1: Write the failing test**
 
 `bench/tests/test_metrics.py`:
 
@@ -140,12 +150,12 @@ def test_substring_distance_finds_line_inside_page():
     assert substring_distance("quick brovvn", page) == 2
 ````
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
-Run: `cd bench && uv run pytest tests/test_metrics.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_metrics.py -q`
 Expected: FAIL with `ModuleNotFoundError: No module named 'ocrbench.metrics'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `bench/src/ocrbench/metrics.py`:
 
@@ -202,12 +212,12 @@ def substring_distance(needle: str, haystack: str) -> int:
     return min(previous)
 ````
 
-- [ ] **Step 4: Run the test and confirm it passes**
+- [x] **Step 4: Run the test and confirm it passes**
 
-Run: `cd bench && uv run pytest tests/test_metrics.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_metrics.py -q`
 Expected: `7 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add bench .gitignore
@@ -220,7 +230,7 @@ git commit -m "feat(bench): add text normalisation and error measures"
 - Create: `bench/src/ocrbench/pages.py`
 - Test: `bench/tests/test_pages.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `bench/tests/test_pages.py`:
 
@@ -264,12 +274,12 @@ def test_fit_megapixels():
     assert width * height == pytest.approx(2_400_000, rel=0.01)
 ````
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
-Run: `cd bench && uv run pytest tests/test_pages.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_pages.py -q`
 Expected: FAIL with `ModuleNotFoundError: No module named 'ocrbench.pages'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `bench/src/ocrbench/pages.py`:
 
@@ -337,12 +347,12 @@ def fit_megapixels(image: Image.Image, megapixels: float) -> Image.Image:
     return image.resize((round(image.width * factor), round(image.height * factor)))
 ````
 
-- [ ] **Step 4: Run the test and confirm it passes**
+- [x] **Step 4: Run the test and confirm it passes**
 
-Run: `cd bench && uv run pytest tests/test_pages.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_pages.py -q`
 Expected: `5 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add bench
@@ -356,10 +366,11 @@ git commit -m "feat(bench): load test pages from images and PDFs"
 - Create: `bench/src/ocrbench/llama.py`
 - Create: `bench/src/ocrbench/engines.py`
 - Test: `bench/tests/test_engines.py`
+- Test: `bench/tests/test_models.py`
 
-The last test downloads small PP-OCR models on its first run.
+The PP-OCR test downloads small PP-OCR models on its first run.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `bench/tests/test_engines.py`:
 
@@ -405,12 +416,35 @@ def test_ppocr_reads_printed_line_with_position():
     assert all(0 <= value <= 1 for point in line.polygon for value in point)
 ````
 
-- [ ] **Step 2: Run it and confirm it fails**
+`bench/tests/test_models.py`:
 
-Run: `cd bench && uv run pytest tests/test_engines.py -q`
+````python
+from ocrbench import models
+
+
+def test_forget_deletes_only_this_models_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(models, "MODELS_DIR", tmp_path)
+    repo = tmp_path / "models--org--repo"
+    (repo / "blobs").mkdir(parents=True)
+    snapshot = repo / "snapshots" / "abc"
+    snapshot.mkdir(parents=True)
+    for name in ("mine", "other"):
+        (repo / "blobs" / name).write_bytes(b"12345")
+        (snapshot / name).symlink_to(repo / "blobs" / name)
+
+    model = models.Model("org/repo", "mine")
+    assert model.forget() == 5
+    assert model.forget() == 0
+    assert [p.name for p in (repo / "blobs").iterdir()] == ["other"]
+    assert [p.name for p in snapshot.iterdir()] == ["other"]
+````
+
+- [x] **Step 2: Run it and confirm it fails**
+
+Run: `cd bench && .venv/bin/python -m pytest tests/test_engines.py tests/test_models.py -q`
 Expected: FAIL with `ModuleNotFoundError: No module named 'ocrbench.engines'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `bench/src/ocrbench/models.py`:
 
@@ -423,6 +457,12 @@ from pathlib import Path
 from huggingface_hub import hf_hub_download
 
 MODELS_DIR = Path(__file__).resolve().parents[3] / "models"
+
+
+NUQTA_PROMPT = (
+    "Transcribe the Arabic text in this image exactly as written. "
+    "Include only the diacritics (tashkeel) that are visible in the image."
+)
 
 
 @dataclass(frozen=True)
@@ -439,6 +479,19 @@ class Model:
 
         return get(self.file), get(self.projector) if self.projector else None
 
+    def forget(self) -> int:
+        """Deletes this model's downloaded files and returns the bytes freed."""
+        folder = MODELS_DIR / f"models--{self.repo.replace('/', '--')}" / "snapshots"
+        freed = 0
+        for name in filter(None, (self.file, self.projector)):
+            for link in folder.glob(f"*/{name}"):
+                target = link.resolve()
+                if target.exists():
+                    freed += target.stat().st_size
+                    target.unlink()
+                link.unlink(missing_ok=True)
+        return freed
+
 
 MODELS = {
     "paddlevl": Model(
@@ -452,8 +505,14 @@ MODELS = {
         "SalahALHaismawi/Nuqta-Arabic-OCR-4B-GGUF",
         "nuqta-ocr-4b-Q4_K_M.gguf",
         "nuqta-ocr-4b-mmproj-f16.gguf",
-        "Transcribe the Arabic text in this image exactly as written. "
-        "Include only the diacritics (tashkeel) that are visible in the image.",
+        NUQTA_PROMPT,
+        2.4,
+    ),
+    "nuqta-small": Model(
+        "SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF",
+        "nuqta-ocr-0.8b-Q4_K_M.gguf",
+        "nuqta-ocr-0.8b-mmproj-f16.gguf",
+        NUQTA_PROMPT,
         2.4,
     ),
     "gemma-e4b": Model("ggml-org/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_0.gguf"),
@@ -654,7 +713,7 @@ class VisionEngine:
 
     def __init__(self, model: str, by_line: bool):
         self._model = MODELS[model]
-        self._arabic_only = model == "nuqta"
+        self._arabic_only = model.startswith("nuqta")
         self._finder = PaddleEngine(5) if by_line else None
         self._server = LlamaServer(*self._model.fetch())
 
@@ -686,15 +745,17 @@ ENGINES = {
     "paddlevl-lines": lambda: VisionEngine("paddlevl", by_line=True),
     "nuqta-page": lambda: VisionEngine("nuqta", by_line=False),
     "nuqta-lines": lambda: VisionEngine("nuqta", by_line=True),
+    "nuqta-small-page": lambda: VisionEngine("nuqta-small", by_line=False),
+    "nuqta-small-lines": lambda: VisionEngine("nuqta-small", by_line=True),
 }
 ````
 
-- [ ] **Step 4: Run the test and confirm it passes**
+- [x] **Step 4: Run the test and confirm it passes**
 
-Run: `cd bench && uv run pytest tests/test_engines.py -q`
-Expected: `4 passed`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_engines.py tests/test_models.py -q`
+Expected: `5 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add bench
@@ -707,7 +768,7 @@ git commit -m "feat(bench): add PP-OCR and vision model engines"
 - Create: `bench/src/ocrbench/correct.py`
 - Test: `bench/tests/test_correct.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `bench/tests/test_correct.py`:
 
@@ -754,12 +815,12 @@ def test_prompt_keeps_original_script_and_parse_reads_answer():
     assert parse(answer) == [Edit(0, "a", "b")]
 ````
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
-Run: `cd bench && uv run pytest tests/test_correct.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_correct.py -q`
 Expected: FAIL with `ModuleNotFoundError: No module named 'ocrbench.correct'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `bench/src/ocrbench/correct.py`:
 
@@ -849,12 +910,12 @@ def apply_edits(lines: list[str], edits: list[Edit]) -> tuple[list[str], int]:
     return result, rejected
 ````
 
-- [ ] **Step 4: Run the test and confirm it passes**
+- [x] **Step 4: Run the test and confirm it passes**
 
-Run: `cd bench && uv run pytest tests/test_correct.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_correct.py -q`
 Expected: `9 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add bench
@@ -870,7 +931,7 @@ git commit -m "feat(bench): validate LLM edits before applying them"
 - Test: `bench/tests/test_evaluate.py`
 - Test: `bench/tests/test_cli.py`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `bench/tests/test_evaluate.py`:
 
@@ -978,12 +1039,12 @@ def test_full_run(tmp_path, monkeypatch):
     assert "| qwen-4b--ppocr5 | clean | 1 | 0 | 0 | 0 | 1 |" in text
 ````
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
-Run: `cd bench && uv run pytest tests/test_evaluate.py tests/test_cli.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_evaluate.py tests/test_cli.py -q`
 Expected: FAIL with `ModuleNotFoundError: No module named 'ocrbench.evaluate'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `bench/src/ocrbench/runtimes.py`:
 
@@ -1107,7 +1168,7 @@ def correction_stats(
 `bench/src/ocrbench/cli.py`:
 
 ````python
-"""Command line: check, draft, ocr, correct, report."""
+"""Command line: check, draft, ocr, correct, report, forget."""
 
 import argparse
 import json
@@ -1122,6 +1183,7 @@ import psutil
 
 from ocrbench import correct, evaluate
 from ocrbench.engines import ENGINES
+from ocrbench.models import MODELS
 from ocrbench.pages import load_image, load_manifest
 from ocrbench.runtimes import RUNTIMES
 
@@ -1382,7 +1444,12 @@ def main() -> None:
     fix.add_argument("runtime", choices=RUNTIMES)
     fix.add_argument("--source", choices=ENGINES, required=True)
     commands.add_parser("report").add_argument("output", type=Path)
+    commands.add_parser("forget").add_argument("model", choices=MODELS)
     args = parser.parse_args()
+
+    if args.command == "forget":
+        print(f"freed {MODELS[args.model].forget() / 1e9:.1f} GB")
+        return
 
     pages = load_manifest(MANIFEST)
     if args.command == "check":
@@ -1398,12 +1465,12 @@ def main() -> None:
         print(f"wrote {args.output}")
 ````
 
-- [ ] **Step 4: Run the test and confirm it passes**
+- [x] **Step 4: Run the test and confirm it passes**
 
-Run: `cd bench && uv run pytest tests/test_evaluate.py tests/test_cli.py -q`
+Run: `cd bench && .venv/bin/python -m pytest tests/test_evaluate.py tests/test_cli.py -q`
 Expected: `5 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add bench
@@ -1433,15 +1500,15 @@ kind = "handwritten"
 
 - [ ] **Step 2: Check the list**
 
-Run: `cd bench && uv run ocrbench check`
+Run: `cd bench && .venv/bin/ocrbench check`
 Expected: one line per script and kind with the page counts, and `0 with truth`.
 
 - [ ] **Step 3: Create drafts**
 
 ```bash
 cd bench
-uv run ocrbench ocr ppocr5
-uv run ocrbench draft ppocr5
+.venv/bin/ocrbench ocr ppocr5
+.venv/bin/ocrbench draft ppocr5
 ```
 
 Expected: a `.draft.txt` file per page in `testdata/private/truth/`.
@@ -1452,21 +1519,23 @@ Correct at least 3 pages per script and kind, and all handwritten pages if possi
 
 - [ ] **Step 5: Check again**
 
-Run: `cd bench && uv run ocrbench check`
+Run: `cd bench && .venv/bin/ocrbench check`
 Expected: at least 3 `with truth` in every group.
 
 ### Task 7: Compare OCR engines
 
 - [ ] **Step 1: Try each vision model on a clean run**
 
-Run: `cd bench && uv run ocrbench ocr paddlevl-page`
+Run: `cd bench && .venv/bin/ocrbench ocr paddlevl-page`
 Expected: the model downloads, each page prints a line count and time, and most pages have no error. If `llama-server` stops, its log is printed. Fix that before continuing.
 
 - [ ] **Step 2: Run the remaining engines, one after another**
 
 ```bash
 cd bench
-for engine in ppocr6 paddlevl-lines nuqta-page nuqta-lines; do uv run ocrbench ocr $engine; done
+for engine in ppocr6 paddlevl-lines nuqta-page nuqta-lines nuqta-small-page nuqta-small-lines; do
+  .venv/bin/ocrbench ocr $engine
+done
 ```
 
 Expected: `saved .../bench/results/ocr/<engine>.json` for each.
@@ -1475,12 +1544,21 @@ Expected: `saved .../bench/results/ocr/<engine>.json` for each.
 
 ```bash
 mkdir -p docs/results
-cd bench && uv run ocrbench report ../docs/results/2026-12-25-model-comparison.md
+cd bench && .venv/bin/ocrbench report ../docs/results/2026-12-25-model-comparison.md
 ```
 
 For the best and worst page of each group, compare the saved text with the scan. In particular:
 - Printed Arabic with high CER but low order-free error suggests reversed text, which is a bug in the tool rather than a bad engine.
 - A high worst CER with an `error` entry means the model failed or repeated itself.
+
+- [ ] **Step 4: Free the space**
+
+```bash
+cd bench
+for model in paddlevl nuqta nuqta-small; do .venv/bin/ocrbench forget $model; done
+```
+
+Expected: `freed ... GB` for each. The saved results stay.
 
 ### Task 8: Compare correction models
 
@@ -1488,15 +1566,17 @@ For the best and worst page of each group, compare the saved text with the scan.
 
 ```bash
 cd bench
-uv run ocrbench correct gemma-e4b --source ppocr5
-uv run ocrbench correct qwen-4b --source ppocr5
+.venv/bin/ocrbench correct qwen-4b --source ppocr5
+.venv/bin/ocrbench forget qwen-4b
+.venv/bin/ocrbench correct gemma-e4b --source ppocr5
+.venv/bin/ocrbench forget gemma-e4b
 ```
 
 Expected: `done` for each printed page with truth, and few or no `bad answer` lines.
 
 - [ ] **Step 2: Run Gemma E2B on the GPU**
 
-Run: `cd bench && uv run --extra litert ocrbench correct gemma-e2b-gpu --source ppocr5`
+Run: `cd bench && .venv/bin/ocrbench correct gemma-e2b-gpu --source ppocr5`
 Expected: as in step 1.
 
 - [ ] **Step 3: Run Gemma E2B on the Neural Engine**
@@ -1505,8 +1585,8 @@ This needs nightly packages, so it gets its own environment:
 
 ```bash
 cd bench
-uv venv --python 3.12 .venv-ane
-uv pip install --python .venv-ane/bin/python --prerelease allow -e . \
+python3.14 -m venv .venv-ane
+.venv-ane/bin/pip install --pre -e . \
   litert-lm-nightly ai-edge-litert-sdk-apple-coreai-nightly
 .venv-ane/bin/ocrbench correct gemma-e2b-ane --source ppocr5
 ```
@@ -1523,6 +1603,14 @@ sudo powermetrics --samplers cpu_power,gpu_power,ane_power -i 1000 -n 60
 
 Compare the average combined power multiplied by the run time. ANE power should rise only in step 3. If it stays at zero, the Neural Engine is not being used.
 
+Then free the space:
+
+```bash
+cd bench
+.venv/bin/ocrbench forget gemma-e2b-litert
+.venv/bin/ocrbench forget gemma-e2b-ane
+```
+
 ### Task 9: Decide
 
 **Files:**
@@ -1531,7 +1619,7 @@ Compare the average combined power multiplied by the run time. ANE power should 
 
 - [ ] **Step 1: Write the report**
 
-Run: `cd bench && uv run ocrbench report ../docs/results/2026-12-25-model-comparison.md`
+Run: `cd bench && .venv/bin/ocrbench report ../docs/results/2026-12-25-model-comparison.md`
 Expected: three filled tables. The report contains only numbers, no page text or names.
 
 - [ ] **Step 2: Apply these rules, fixed in advance**
@@ -1541,6 +1629,7 @@ Expected: three filled tables. The report contains only numbers, no page text or
 - **Handwritten Arabic:** up to 15% median CER is usable as a draft. From 15% to 25%, decide with the user. Above 25%, redesign phase 5 and plan a Ketaba-OCR test.
 - **Correction:** a model qualifies only if it improves at least 3 lines for each one it damages on OCR text, and damages at most 1% of lines in correct text. Among those, take the most improved lines. If none qualifies, repeat with doubtful lines only before changing models.
 - **Neural Engine:** used only if it meets the correction rule and is faster or uses less energy than the GPU.
+- **Size:** the default download, OCR plus one correction model, must be 5 GB or less. Between models of similar quality, take the smaller one. Nuqta 4B is chosen over 0.8B only if its median CER is more than 2 percentage points lower.
 - **Flags:** the setting that misses the fewest wrong lines while flagging at most 15% of right ones.
 
 - [ ] **Step 3: Record the decisions**

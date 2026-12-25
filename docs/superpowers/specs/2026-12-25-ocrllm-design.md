@@ -16,6 +16,7 @@ A desktop app for macOS and Windows that turns PDFs and images into corrected te
 - A user can import a document, work through its flags, and export corrected text without leaving the app.
 - No document content leaves the computer without an explicit action by the user.
 - Scrolling stays smooth and typing feels instant in a 500-page document while OCR is running, on an M4 Mac with 16 GB and on a typical Windows laptop.
+- The default installation, including OCR models and one correction model, takes 5 GB or less. Handwriting and hard-page models are optional downloads that can be removed in the app. The page image cache has a size limit.
 - Numeric accuracy targets per script are set at the end of phase 1, from measured results.
 
 ## 2. Architecture
