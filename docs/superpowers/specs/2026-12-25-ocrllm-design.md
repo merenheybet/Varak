@@ -1,0 +1,196 @@
+# OCRLLM design
+
+Date: 2026-12-25
+Status: awaiting review of the written spec
+
+## 1. Purpose
+
+A desktop app for macOS and Windows that turns PDFs and images into corrected text. The scan is on the left and the text on the right. OCR and LLM correction run locally by default. The app marks the places a human should check.
+
+**Users:** the author and a few people they know. No accounts, server or syncing.
+
+**Content:** a mix. Latin text is mainly modern print. Greek, Arabic and Japanese are also required, and Arabic may be handwritten.
+
+### Success criteria
+
+- A user can import a document, work through its flags, and export corrected text without leaving the app.
+- No document content leaves the computer without an explicit action by the user.
+- Scrolling stays smooth and typing feels instant in a 500-page document while OCR is running, on an M4 Mac with 16 GB and on a typical Windows laptop.
+- Numeric accuracy targets per script are set at the end of phase 1, from measured results.
+
+## 2. Architecture
+
+Three parts, each replaceable on its own:
+
+| Part | Technology | Responsibility |
+|---|---|---|
+| Backend | Python, FastAPI, SQLite | All documents, processing, rules and storage |
+| Frontend | Svelte 5, TypeScript | Display and input only |
+| Shell | Tauri (fallback: Electron) | Window, installer, starting and stopping the backend |
+
+OCR and LLM inference run in worker processes separate from the API process. OCR models run through ONNX Runtime where possible. The LLM runs behind a replaceable runtime interface (section 3.5). Every required feature must work on both macOS and Windows without special hardware, so MLX and neural processors (NPUs) are optional accelerators.
+
+### 2.1 Frontend/backend separation
+
+The frontend must be replaceable without changing the backend.
+
+- The only connection is a versioned local API under `/api/v1`: HTTP for requests, plus an event stream for progress and new results.
+- The backend's OpenAPI document is the contract. Frontend types are generated from it, never written by hand. Event payloads are defined as schemas in the same document.
+- `backend/`, `frontend/` and `shell/` are separate top-level folders with their own dependencies. None imports code from another.
+- The frontend never reads the database, document files or models directly.
+- Flagging, suggestion checks, version history, paragraph joining and export all live in the backend.
+- The API describes documents, not screens. It has no endpoints shaped around a particular view and returns no HTML or CSS.
+- The shell holds no document logic. The frontend also runs in a normal browser during development.
+- Backend tests use the API with no frontend present.
+
+Conventions that any frontend must follow:
+
+- **Positions** are polygons in page coordinates from 0 to 1, with the origin at the top left of the upright page.
+- **Text offsets** count Unicode code points. JavaScript strings count UTF-16 units, so the frontend converts at the API boundary.
+- **Text** is stored in logical order, not visual order. Each line has a direction: left-to-right, right-to-left or vertical.
+
+### 2.2 Local security
+
+The backend listens only on the loopback address, on a free port. The shell generates a random token per session, and every request must carry it, including those for images and events. The backend also checks the request origin. In development, a start script supplies the token.
+
+## 3. Backend components
+
+| Component | Responsibility |
+|---|---|
+| Importer | Turns PDFs and images into pages. Reuses embedded PDF text when it passes a quality check, otherwise queues OCR. The user can force OCR. |
+| Page renderer | Renders and caches page images at several sizes. |
+| OCR engines | One interface: page or region in; lines out with text, polygon, direction and optional confidence. |
+| Flagger | Combines signals into flags with a level and a reason. |
+| Corrector | Requests suggestions from the LLM and validates them. |
+| Job queue | Runs work page by page with pause, resume, cancel and retry. The page being viewed goes first. |
+| Model manager | Downloads models on first use, verifies checksums and records each licence. |
+| Exporter | Builds output from the Reading form of the text. |
+
+### 3.1 OCR engines
+
+Initial candidates, to be decided in phase 1:
+
+- **Print:** PP-OCR models. PaddleOCR-VL for hard layouts, if it runs on both systems.
+- **Handwritten Arabic:** a specialised vision model working line by line.
+- **Cloud:** one opt-in provider, chosen with the same test pages.
+
+At import the user picks the script and "printed" or "handwritten". Both can be overridden per page or region.
+
+### 3.2 Flags
+
+Levels: **amber** (please check) and **red** (probably wrong). Every flag carries a reason and, where available, alternatives.
+
+Signals: low OCR confidence, disagreement between engines, an LLM suggestion, unusual text (not in a dictionary, or mixed scripts within a word), and critical content (names, dates, numbers).
+
+A second engine runs only for handwriting and lines that are already doubtful. A strictness setting controls how many flags appear. An unflagged word is not guaranteed to be correct, and the interface must not imply that it is.
+
+### 3.3 LLM correction
+
+- The LLM receives doubtful lines with surrounding context and returns structured, small edits.
+- Edits are suggestions. They never change the text until the user accepts them.
+- The corrector rejects edits that do not match the source text, change too much of a line, or change script unexpectedly.
+- For handwriting, suggestions must be checked against the line image by a vision model. Text-only suggestions are not shown there.
+- Text in a document is treated as data, never as instructions to the model.
+
+### 3.4 Cloud use
+
+Cloud use is off until the user adds an API key, which the backend stores in the macOS Keychain or Windows Credential Manager. Each use starts with a user action that names the provider and shows exactly which pages or lines will be sent. Results arrive as a new version beside the local one.
+
+### 3.5 LLM runtimes and hardware acceleration
+
+The corrector talks to one runtime interface: prompt and output schema in, validated edits out. Candidates:
+
+- **llama.cpp:** the baseline on both systems, using the GPU where available and otherwise the CPU.
+- **LiteRT-LM with Gemma 4:** also runs on both systems. It can use the Apple Neural Engine (macOS 27 or later on Apple silicon) and the NPU in supported Intel Core Ultra processors. As of December 2026 these NPU paths need nightly packages.
+
+The backend detects the hardware and picks the fastest tested option, in the order chosen from phase 1 results. If an accelerator fails to load or run, it falls back to GPU, then CPU, and the app shows which one is in use. A setting allows a manual choice. First-time model compilation is shown as a setup step.
+
+An NPU path ships only if it matches the baseline's correction quality, produces reliable structured edits, and improves speed, energy use or responsiveness during OCR. OCR models may also use the Neural Engine through ONNX Runtime's CoreML provider, subject to the same test.
+
+## 4. Data
+
+`Document → Page → Paragraph → Line → Line version`
+
+- **Line:** polygon, reading order, direction, current version.
+- **Line version:** text, source (embedded, local OCR, cloud, accepted suggestion, user edit), engine and model version, time. Versions are never changed or overwritten.
+- **Flag:** line version, text range, level, reason, alternatives, state (open or checked).
+- **Suggestion:** line version, text range, replacement, state (open, accepted, rejected or outdated).
+- **Annotation:** a user highlight or comment on a text range. Kept separate from flags.
+
+When a line changes, annotations move with the text. If their text no longer exists, they attach to the whole line and are marked as moved. Open flags and suggestions on an older version become outdated and are recalculated.
+
+New OCR results never replace a line the user has edited. They are offered as an alternative.
+
+## 5. Interface
+
+Two panes side by side: scan on the left, text on the right. Selecting in one highlights the matching place in the other.
+
+**Review view** is the main workspace:
+
+- One editable line per scanned line. For handwriting, the line image appears directly above its text.
+- Flags show colour plus an underline style or icon, with the reason and one-click alternatives.
+- Keyboard flow: next flag, accept, choose an alternative, or type a fix. The scan zooms to the place.
+- Progress per page, such as "7 of 12 checked".
+- Lines can be added by drawing a box, deleted and reordered, because OCR can miss or invent lines.
+- Undo and redo.
+
+**Reading view** joins lines into paragraphs and rejoins hyphenated words. It is read-only, but supports highlights and comments, which map back to the underlying lines.
+
+### 5.1 Performance rules
+
+- Page images come from the backend and load only near the visible area. There is no PDF.js.
+- Only lines on or near the screen are drawn.
+- Only the line being edited is a text field. There is no rich text editor.
+- Highlights are a light layer above the scan, and zooming uses the graphics hardware.
+- Results appear as they arrive.
+
+## 6. Failure handling
+
+| Failure | Behaviour |
+|---|---|
+| A page fails | Other pages continue. The page shows the reason and a retry button. |
+| LLM unavailable | OCR, editing and the flags that do not need it still work. |
+| Low memory | OCR and the LLM run in turn. If a model does not fit, the app offers a smaller one. |
+| App or worker crash | Edits save as they are made. Unfinished jobs resume at the next start. |
+| Model download interrupted | It resumes, and a file with a bad checksum is never used. |
+| Cloud request fails | The local result stays, and nothing is resent without a user action. |
+| Damaged or password-protected PDF | A clear message, with a password prompt where relevant. |
+
+## 7. Testing
+
+**Accuracy, on a fixed set of real pages:**
+
+- Character error rate per script and content type, with one documented normalisation
+- Real errors that the flags miss, and flags on correct text
+- Errors the LLM fixes, and correct text it breaks
+- Time per page and peak memory
+- For each LLM runtime and processor: correction quality, valid structured output, speed on short prompts, and energy use where measurable
+
+**Automated:** API contract, line history, annotation movement, suggestion checks, mixed-direction text, offset conversion, crash recovery and exports.
+
+**Performance:** the 500-page scenario from section 1, on macOS and Windows.
+
+Test pages may be private, so they stay out of git by default.
+
+## 8. Build order
+
+Each phase gets its own implementation plan.
+
+1. **Model comparison.** A command-line test tool run on 20–30 real pages, including at least 5 of handwritten Arabic. It selects engines, the LLM and its runtime, and sets accuracy targets. If local handwriting results are unusable, phase 5 is redesigned before any work on it.
+2. **Core app.** API, import, printed OCR, two panes, line editing. Includes an early packaging trial on Windows.
+3. **Flags and LLM suggestions.**
+4. **Highlights, comments, Reading view and export** to TXT, Markdown and DOCX.
+5. **Handwriting and opt-in cloud.**
+6. **Installers** for macOS and Windows.
+
+## 9. Not in the first version
+
+Accounts, syncing, automatic script detection, training on corrections, editing in Reading view, splitting and merging lines, and searchable PDF export.
+
+## 10. Known risks
+
+- Local accuracy on handwritten Arabic may be too low to be useful.
+- Vertical Japanese and polytonic Greek may need other models than modern print.
+- Packaging Python and model runtimes for Windows may be difficult, hence the early trial.
+- Installers without paid code signing trigger security warnings.
+- Windows testing needs a Windows computer.
