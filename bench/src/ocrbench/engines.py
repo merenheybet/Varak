@@ -114,6 +114,7 @@ class VisionEngine:
 
 ENGINES = {
     "nemotron-page": NemotronEngine,
+    "nemotron-page-full": lambda: NemotronEngine(None),
     "ppocr5": lambda: PaddleEngine(5),
     "ppocr6": lambda: PaddleEngine(6),
     "paddlevl-page": lambda: VisionEngine("paddlevl", by_line=False),
