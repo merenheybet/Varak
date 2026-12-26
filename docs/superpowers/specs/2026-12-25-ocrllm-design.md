@@ -17,6 +17,7 @@ A desktop app for macOS and Windows that turns PDFs and images into corrected te
 - No document content leaves the computer without an explicit action by the user.
 - Scrolling stays smooth and typing feels instant in a 500-page document while OCR is running, on an M4 Mac with 16 GB and on a typical Windows laptop.
 - The default installation, including OCR models and one correction model, takes 5 GB or less. Handwriting and hard-page models are optional downloads that can be removed in the app. The page image cache has a size limit.
+- The rest of the computer stays usable while the app works in the background (section 5.2).
 - Numeric accuracy targets per script are set at the end of phase 1, from measured results.
 
 ## 2. Architecture
@@ -164,6 +165,20 @@ Two panes side by side: scan on the left, text on the right. Selecting in one hi
 - Only the line being edited is a text field. There is no rich text editor.
 - Highlights are a light layer above the scan, and zooming uses the graphics hardware.
 - Results appear as they arrive.
+
+### 5.2 Keeping the computer responsive
+
+Measured on 2026-12-26 on an M4 with 16 GB: a 4B vision model kept the GPU 98% busy, used about 4.4 GB of memory and made the whole system sluggish. The GPU also draws the screen, so low process priority alone does not solve this.
+
+- **Small models by default.** Models of about 1 GB or less do the routine work. A 4B model runs only on pages or lines that need it.
+- **One large model in memory at a time.** It is unloaded after a short idle period.
+- **Short GPU tasks with gaps.** Work is split into lines or page strips, with pauses so that the screen can update.
+- **Two speeds.** "Quiet" is the default while the user is active. "Full speed" is used on request, or when the computer is idle and plugged in.
+- **Back off under pressure.** The app watches memory pressure, battery and heat, and slows down, pauses or unloads models before the system starts swapping heavily.
+- **Neural Engine where possible,** because it leaves the GPU free. This counts in its favour when runtimes are compared, even at equal speed.
+- **Always visible and stoppable.** The app shows what is running and offers pause. Finished pages are saved immediately.
+
+Every model comparison also records peak memory and GPU load. Before release, scrolling and typing in another app are tested while OCR runs in Quiet mode.
 
 ## 6. Failure handling
 
