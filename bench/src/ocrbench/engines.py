@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
+from ocrbench.layout import reading_order
 from ocrbench.llama import LlamaServer
 from ocrbench.models import MODELS
 from ocrbench.pages import fit_megapixels
@@ -54,10 +55,11 @@ class PaddleEngine:
         if result.boxes is None or result.txts is None:
             return []
         size = np.array([image.width, image.height])
-        return [
+        lines = [
             Line(text, (box / size).tolist(), float(score))
             for box, text, score in zip(result.boxes, result.txts, result.scores)
         ]
+        return reading_order(lines, image.width / image.height, script)
 
     def close(self) -> None:
         self._loaded.clear()

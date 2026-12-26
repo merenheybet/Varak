@@ -9,7 +9,7 @@ A desktop app for macOS and Windows that turns PDFs and images into corrected te
 
 **Users:** the author and a few people they know. No accounts, server or syncing.
 
-**Content:** a mix. Latin text is mainly modern print. Greek, Arabic and Japanese are also required, and Arabic may be handwritten.
+**Content:** a mix. Arabic is mainly scanned pages of printed books. Latin script is a mix of handwriting and documents in English, German and Turkish. Greek and Japanese are also required. Handwritten Arabic is a low priority.
 
 ### Success criteria
 
@@ -72,7 +72,8 @@ The backend listens only on the loopback address, on a free port. The shell gene
 Initial candidates, to be decided in phase 1:
 
 - **Print:** PP-OCR models. PaddleOCR-VL for hard layouts, if it runs on both systems.
-- **Handwritten Arabic:** a specialised vision model working line by line.
+- **Printed Arabic books:** a specialised vision model. Lines need positions, so it reads line by line or its text is matched to lines found by PP-OCR.
+- **Latin handwriting:** a general vision model.
 - **Cloud:** one opt-in provider, chosen with the same test pages.
 
 At import the user picks the script and "printed" or "handwritten". Both can be overridden per page or region.
@@ -108,15 +109,34 @@ The backend detects the hardware and picks the fastest tested option, in the ord
 
 An NPU path ships only if it matches the baseline's correction quality, produces reliable structured edits, and improves speed, energy use or responsiveness during OCR. OCR models may also use the Neural Engine through ONNX Runtime's CoreML provider, subject to the same test.
 
+### 3.6 Sections
+
+The app divides each page into sections automatically: headings, body text, columns, lists, tables, figures, page headers and footers, and areas separated by ruled lines or boxes.
+
+- Sections set the reading order, including columns, right-to-left text and vertical Japanese.
+- Reading view and export use them for headings, paragraphs and tables. Page headers, footers and page numbers can be left out.
+- The user can change a section's type, borders and order, and can merge or split sections. These changes survive a new OCR run.
+
+### 3.7 Highlights in the original
+
+The app finds text that was highlighted in the scan, by looking for coloured areas behind the text and matching them to words.
+
+- Each detected highlight keeps its colour and appears on the matching text.
+- Detected highlights, the user's own highlights and machine flags are stored and shown separately.
+- The user can change or remove a detected highlight. Exports can include them where the format allows it.
+- Coloured paper, coloured ink and shadows must not count as highlights.
+- Measured on the reference pages by how many highlighted words are found, and how many are marked wrongly.
+
 ## 4. Data
 
-`Document → Page → Paragraph → Line → Line version`
+`Document → Page → Section → Paragraph → Line → Line version`
 
+- **Section:** type, polygon, order, and whether it was detected or set by the user.
 - **Line:** polygon, reading order, direction, current version.
 - **Line version:** text, source (embedded, local OCR, cloud, accepted suggestion, user edit), engine and model version, time. Versions are never changed or overwritten.
 - **Flag:** line version, text range, level, reason, alternatives, state (open or checked).
 - **Suggestion:** line version, text range, replacement, state (open, accepted, rejected or outdated).
-- **Annotation:** a user highlight or comment on a text range. Kept separate from flags.
+- **Annotation:** a highlight or comment on a text range, with its colour and source (user or detected in the scan). Kept separate from flags.
 
 When a line changes, annotations move with the text. If their text no longer exists, they attach to the whole line and are marked as moved. Open flags and suggestions on an older version become outdated and are recalculated.
 
@@ -171,16 +191,18 @@ Two panes side by side: scan on the left, text on the right. Selecting in one hi
 
 **Performance:** the 500-page scenario from section 1, on macOS and Windows.
 
+**Progress:** each version is recorded with its accuracy and speed per language and engine in `docs/results/history.jsonl`, and compared with the version before.
+
 Test pages may be private, so they stay out of git by default.
 
 ## 8. Build order
 
 Each phase gets its own implementation plan.
 
-1. **Model comparison.** A command-line test tool run on 20–30 real pages, including at least 5 of handwritten Arabic. It selects engines, the LLM and its runtime, and sets accuracy targets. If local handwriting results are unusable, phase 5 is redesigned before any work on it.
+1. **Model comparison.** A command-line test tool run on 20–30 real pages, covering printed Arabic books and Latin handwriting. It selects engines, the LLM and its runtime, and sets accuracy targets. If local results for Latin handwriting are unusable, phase 5 is redesigned before any work on it.
 2. **Core app.** API, import, printed OCR, two panes, line editing. Includes an early packaging trial on Windows.
-3. **Flags and LLM suggestions.**
-4. **Highlights, comments, Reading view and export** to TXT, Markdown and DOCX.
+3. **Sections, flags and LLM suggestions.**
+4. **Highlights, including those detected in the scan, comments, Reading view and export** to TXT, Markdown and DOCX.
 5. **Handwriting and opt-in cloud.**
 6. **Installers** for macOS and Windows.
 
@@ -190,7 +212,8 @@ Accounts, syncing, automatic script detection, training on corrections, editing 
 
 ## 10. Known risks
 
-- Local accuracy on handwritten Arabic may be too low to be useful.
+- Local accuracy on Latin handwriting may be too low to be useful.
+- Highlights may be hard to detect on photographed paper with faded marker.
 - Vertical Japanese and polytonic Greek may need other models than modern print.
 - Packaging Python and model runtimes for Windows may be difficult, hence the early trial.
 - Installers without paid code signing trigger security warnings.
