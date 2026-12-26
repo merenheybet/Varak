@@ -1,5 +1,5 @@
 """Command line: check, draft, ocr, correct, report, record, history,
-forget."""
+accel, forget."""
 
 import argparse
 import datetime
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import psutil
 
-from ocrbench import correct, evaluate, history
+from ocrbench import accel, correct, evaluate, history
 from ocrbench.engines import ENGINES
 from ocrbench.models import MODELS
 from ocrbench.pages import load_image, load_manifest
@@ -68,12 +68,16 @@ def machine() -> str:
     return f"{chip}, {memory} GB"
 
 
-def save(kind: str, name: str, data: dict) -> None:
+def save(kind: str, name: str, data: dict, quiet: bool = False) -> None:
     path = RESULTS / kind / f"{name}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"code": code_version(), **data}
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
-    print(f"saved {path}")
+    # Replace in one step, so that stopping a run cannot leave half a file.
+    partial = path.with_suffix(".partial")
+    partial.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
+    partial.replace(path)
+    if not quiet:
+        print(f"saved {path}")
 
 
 def load(kind: str, name: str) -> dict:
@@ -111,6 +115,7 @@ def run_ocr(pages, name: str) -> None:
                     "error": error,
                 }
                 print(f"{page.id}: {len(lines)} lines, {seconds:.1f}s {error or ''}")
+                save("ocr", name, {"memory_gb": memory.gigabytes, "pages": results}, True)
         finally:
             engine.close()
     save("ocr", name, {"memory_gb": memory.gigabytes, "pages": results})
@@ -168,6 +173,47 @@ def run_correct(pages, name: str, source: str) -> None:
             runtime.close()
     data = {"memory_gb": memory.gigabytes, "source": source, "pages": results}
     save("correct", f"{name}--{source}", data)
+
+
+def run_accel(pages, runtimes: list[str], rounds: int) -> None:
+    """Uses the first lines of printed pages, as read by the best saved engine."""
+    samples = []
+    for source, language in (
+        ("ppocr5", "en"),
+        ("nuqta-small-lines", "ar"),
+        ("ppocr5", "el"),
+        ("ppocr6", "ja"),
+    ):
+        found = load("ocr", source)["pages"]
+        chosen = [
+            p
+            for p in pages
+            if p.language == language
+            and p.kind == "print"
+            and p.truth_text()
+            and p.id in found
+        ]
+        for page in chosen[:2]:
+            lines = [x["text"] for x in found[page.id]["lines"]]
+            samples.append(
+                {
+                    "language": language,
+                    "script": page.script,
+                    "lines": lines[2 : 2 + CHUNK],
+                    "truth": page.truth_text(),
+                }
+            )
+    results = []
+    for number in range(rounds):
+        # Reverse every second round, so that no runtime always goes first.
+        for name in runtimes if number % 2 == 0 else reversed(runtimes):
+            results.append(accel.run_round(name, RUNTIMES[name], samples))
+            save("accel", "-vs-".join(runtimes), {"rounds": results}, True)
+            print(f"round {number + 1}: {name} done")
+            for answer in results[-1]["answers"]:
+                if answer["error"]:
+                    print(f"  {answer['language']}: {answer['error']}")
+    print(table(accel.HEADERS, accel.summary(results)))
 
 
 def table(headers: list[str], rows: list[list[str]]) -> str:
@@ -350,6 +396,9 @@ def main() -> None:
     fix.add_argument("runtime", choices=RUNTIMES)
     fix.add_argument("--source", choices=ENGINES, required=True)
     commands.add_parser("report").add_argument("output", type=Path)
+    speed = commands.add_parser("accel")
+    speed.add_argument("runtimes", nargs="+", choices=RUNTIMES)
+    speed.add_argument("--rounds", type=int, default=2)
     record = commands.add_parser("record")
     record.add_argument("version")
     record.add_argument("note")
@@ -375,6 +424,8 @@ def main() -> None:
         run_draft(pages, args.engine)
     elif args.command == "correct":
         run_correct(pages, args.runtime, args.source)
+    elif args.command == "accel":
+        run_accel(pages, args.runtimes, args.rounds)
     elif args.command == "record":
         run_record(pages, args.version, args.note)
     else:
