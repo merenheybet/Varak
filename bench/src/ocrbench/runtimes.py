@@ -20,6 +20,7 @@ class LiteRtRuntime:
         import litert_lm  # Optional: only installed for LiteRT runs.
 
         self._lib = litert_lm
+        litert_lm.set_min_log_severity(litert_lm.LogSeverity.ERROR)
         path, _ = MODELS[model].fetch()
         self._engine = litert_lm.Engine(
             str(path),
@@ -30,7 +31,10 @@ class LiteRtRuntime:
     def ask(self, prompt: str, schema: dict) -> str:
         lib = self._lib
         with self._engine.create_conversation(
-            constrained_decoding_config=lib.ConstrainedDecodingConfig(enable=True),
+            constrained_decoding_config=lib.ConstrainedDecodingConfig(
+                enable=True,
+                provider=lib.LiteRtLmConstraintProviderType.LL_GUIDANCE,
+            ),
             thinking_config=lib.ThinkingConfig(enable_thinking=False),
             sampler_config=lib.SamplerConfig(top_k=1, temperature=0.0),
         ) as conversation:
