@@ -1,5 +1,5 @@
 """Command line: check, draft, ocr, correct, report, record, history,
-accel, forget."""
+accel, visual, forget."""
 
 import argparse
 import datetime
@@ -15,8 +15,9 @@ from pathlib import Path
 
 import psutil
 
-from ocrbench import accel, correct, evaluate, history
+from ocrbench import accel, correct, evaluate, history, visual
 from ocrbench.engines import ENGINES
+from ocrbench.llama import LlamaServer
 from ocrbench.models import MODELS
 from ocrbench.pages import load_image, load_manifest
 from ocrbench.runtimes import RUNTIMES
@@ -216,6 +217,77 @@ def run_accel(pages, runtimes: list[str], rounds: int) -> None:
     print(table(accel.HEADERS, accel.summary(results)))
 
 
+VISUAL_SOURCES = {
+    ("el", "print"): "ppocr5",
+    ("ja", "print"): "ppocr6",
+    ("ar", "print"): "nuqta-small-lines",
+    ("en", "handwritten"): "ppocr6",
+    ("de", "handwritten"): "ppocr6",
+    ("tr", "handwritten"): "ppocr6",
+}
+
+
+def run_visual(pages, model: str, count: int) -> None:
+    """Checks the least certain lines against their image."""
+    results = []
+    server = LlamaServer(*MODELS[model].fetch())
+    try:
+        for (language, kind), source in VISUAL_SOURCES.items():
+            found = load("ocr", source)["pages"]
+            chosen = [
+                p
+                for p in pages
+                if (p.language, p.kind) == (language, kind)
+                and p.truth_text()
+                and p.id in found
+            ]
+            for page in chosen[:2]:
+                image = load_image(page)
+                for line in visual.pick(found[page.id]["lines"], count):
+                    for hint in (True, False):
+                        answer = visual.check_line(server, image, line, hint)
+                        score = visual.judge(
+                            line["text"], answer["text"], page.truth_text(), page.script
+                        )
+                        results.append(
+                            {
+                                "language": language,
+                                "kind": kind,
+                                "page": page.id,
+                                "hint": hint,
+                                "before": line["text"],
+                                **answer,
+                                **score,
+                            }
+                        )
+                save("visual", model, {"results": results}, True)
+                print(f"{page.id}: done")
+    finally:
+        server.close()
+    groups = defaultdict(list)
+    for item in results:
+        shown = "with OCR text" if item["hint"] else "image only"
+        groups[item["language"], item["kind"], shown].append(item)
+    rows = []
+    for key, items in sorted(groups.items()):
+        verdicts = [visual.verdict(x) for x in items]
+        length = sum(x["length"] for x in items)
+        rows.append(
+            [
+                *key,
+                str(len(items)),
+                f"{sum(x['errors_before'] for x in items) / length:.1%}",
+                f"{sum(x['errors_after'] for x in items) / length:.1%}",
+                str(verdicts.count("improved")),
+                str(verdicts.count("damaged")),
+                f"{statistics.median(x['seconds'] for x in items):.1f}",
+                str(sum(x["error"] is not None for x in items)),
+            ]
+        )
+    head = "Language|Kind|Shown|Lines|Errors before|Errors after|Improved|Damaged"
+    print(table(f"{head}|Seconds per line|Failed".split("|"), rows))
+
+
 def table(headers: list[str], rows: list[list[str]]) -> str:
     lines = [headers, ["---"] * len(headers), *rows]
     return "\n".join("| " + " | ".join(row) + " |" for row in lines)
@@ -399,6 +471,9 @@ def main() -> None:
     speed = commands.add_parser("accel")
     speed.add_argument("runtimes", nargs="+", choices=RUNTIMES)
     speed.add_argument("--rounds", type=int, default=2)
+    look = commands.add_parser("visual")
+    look.add_argument("model", choices=MODELS)
+    look.add_argument("--count", type=int, default=4)
     record = commands.add_parser("record")
     record.add_argument("version")
     record.add_argument("note")
@@ -424,6 +499,8 @@ def main() -> None:
         run_draft(pages, args.engine)
     elif args.command == "correct":
         run_correct(pages, args.runtime, args.source)
+    elif args.command == "visual":
+        run_visual(pages, args.model, args.count)
     elif args.command == "accel":
         run_accel(pages, args.runtimes, args.rounds)
     elif args.command == "record":

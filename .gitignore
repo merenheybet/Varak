@@ -10,3 +10,4 @@ models/
 testdata/private/
 bench/results/
 .venv-ane/
+.venv-torch/

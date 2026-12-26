@@ -9,6 +9,7 @@ from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 from ocrbench.layout import reading_order
 from ocrbench.llama import LlamaServer
 from ocrbench.models import MODELS
+from ocrbench.nemotron import NemotronEngine
 from ocrbench.pages import fit_megapixels
 
 
@@ -18,6 +19,8 @@ class Line:
     # Corner points as fractions of page width and height. None for whole-page models.
     polygon: list[list[float]] | None = None
     confidence: float | None = None
+    # Block type, such as Title or Text, from engines that detect it.
+    section: str | None = None
 
 
 _V5 = {
@@ -110,6 +113,7 @@ class VisionEngine:
 
 
 ENGINES = {
+    "nemotron-page": NemotronEngine,
     "ppocr5": lambda: PaddleEngine(5),
     "ppocr6": lambda: PaddleEngine(6),
     "paddlevl-page": lambda: VisionEngine("paddlevl", by_line=False),
