@@ -7,18 +7,30 @@ from pathlib import Path
 import pypdfium2
 from PIL import Image, ImageOps
 
-SCRIPTS = {"latin", "greek", "arabic", "japanese"}
+SCRIPTS = {
+    "en": "latin",
+    "de": "latin",
+    "tr": "latin",
+    "el": "greek",
+    "ar": "arabic",
+    "ja": "japanese",
+}
 KINDS = {"print", "handwritten"}
+MAX_SIDE = 3500  # Pixels. Phone scans can claim a paper size of over half a metre.
 
 
 @dataclass(frozen=True)
 class Page:
     id: str
     file: Path
-    script: str
+    language: str
     kind: str
     number: int
     truth: Path
+
+    @property
+    def script(self) -> str:
+        return SCRIPTS[self.language]
 
     def truth_text(self) -> str | None:
         if not self.truth.exists():
@@ -32,15 +44,15 @@ def load_manifest(path: Path) -> list[Page]:
         page = Page(
             id=raw["id"],
             file=path.parent / raw["file"],
-            script=raw["script"],
+            language=raw["language"],
             kind=raw["kind"],
             number=raw.get("number", 1),
             truth=path.parent / "truth" / f"{raw['id']}.txt",
         )
         if page.id in seen:
             raise ValueError(f"duplicate id: {page.id}")
-        if page.script not in SCRIPTS or page.kind not in KINDS:
-            raise ValueError(f"{page.id}: unknown script or kind")
+        if page.language not in SCRIPTS or page.kind not in KINDS:
+            raise ValueError(f"{page.id}: unknown language or kind")
         if not page.file.exists():
             raise ValueError(f"{page.id}: missing file {page.file}")
         seen.add(page.id)
@@ -51,7 +63,9 @@ def load_manifest(path: Path) -> list[Page]:
 def load_image(page: Page) -> Image.Image:
     if page.file.suffix.lower() == ".pdf":
         with pypdfium2.PdfDocument(page.file) as pdf:
-            return pdf[page.number - 1].render(scale=300 / 72).to_pil().convert("RGB")
+            sheet = pdf[page.number - 1]
+            scale = min(300 / 72, MAX_SIDE / max(sheet.get_size()))
+            return sheet.render(scale=scale).to_pil().convert("RGB")
     with Image.open(page.file) as image:
         return ImageOps.exif_transpose(image).convert("RGB")
 

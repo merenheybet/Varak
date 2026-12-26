@@ -1,8 +1,12 @@
-"""Command line: check, draft, ocr, correct, report, forget."""
+"""Command line: check, draft, ocr, correct, report, record, history,
+forget."""
 
 import argparse
+import datetime
 import json
+import platform
 import statistics
+import subprocess
 import threading
 import time
 from collections import defaultdict
@@ -11,7 +15,7 @@ from pathlib import Path
 
 import psutil
 
-from ocrbench import correct, evaluate
+from ocrbench import correct, evaluate, history
 from ocrbench.engines import ENGINES
 from ocrbench.models import MODELS
 from ocrbench.pages import load_image, load_manifest
@@ -20,6 +24,7 @@ from ocrbench.runtimes import RUNTIMES
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = ROOT / "testdata" / "private" / "manifest.toml"
 RESULTS = ROOT / "bench" / "results"
+HISTORY = ROOT / "docs" / "results" / "history.jsonl"
 CHUNK = 10
 
 
@@ -49,9 +54,24 @@ class PeakMemory:
         self._thread.join()
 
 
+def code_version() -> str:
+    command = ["git", "-C", str(ROOT), "describe", "--always", "--dirty"]
+    return subprocess.run(command, capture_output=True, text=True).stdout.strip()
+
+
+def machine() -> str:
+    memory = round(psutil.virtual_memory().total / 2**30)
+    command = ["sysctl", "-n", "machdep.cpu.brand_string"]
+    if platform.system() != "Darwin":
+        return f"{platform.processor()}, {memory} GB"
+    chip = subprocess.run(command, capture_output=True, text=True).stdout.strip()
+    return f"{chip}, {memory} GB"
+
+
 def save(kind: str, name: str, data: dict) -> None:
     path = RESULTS / kind / f"{name}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"code": code_version(), **data}
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
     print(f"saved {path}")
 
@@ -64,10 +84,10 @@ def run_check(pages) -> None:
     groups = defaultdict(lambda: [0, 0])
     for page in pages:
         load_image(page)
-        groups[page.script, page.kind][0] += 1
-        groups[page.script, page.kind][1] += page.truth_text() is not None
-    for (script, kind), (total, done) in sorted(groups.items()):
-        print(f"{script:9} {kind:12} {total} pages, {done} with truth")
+        groups[page.language, page.kind][0] += 1
+        groups[page.language, page.kind][1] += page.truth_text() is not None
+    for (language, kind), (total, done) in sorted(groups.items()):
+        print(f"{language:3} {kind:12} {total} pages, {done} with truth")
 
 
 def run_ocr(pages, name: str) -> None:
@@ -159,34 +179,90 @@ def names(kind: str) -> list[str]:
     return sorted(path.stem for path in (RESULTS / kind).glob("*.json"))
 
 
-def report(pages) -> str:
+def score_ocr(pages) -> list[dict]:
     scored = {page.id: page for page in pages if page.truth_text()}
-    ocr_rows, flag_rows, fix_rows = [], [], []
+    rows = []
     for name in names("ocr"):
         data = load("ocr", name)
         groups = defaultdict(list)
         for page_id, result in data["pages"].items():
             if page := scored.get(page_id):
-                score = evaluate.score_page(
-                    result["lines"], page.truth_text(), page.script
-                )
-                groups[page.script, page.kind].append((score, result))
-        for (script, kind), items in sorted(groups.items()):
-            rates = [s["cer"] for s, _ in items]
-            ocr_rows.append(
-                [
-                    script,
-                    kind,
-                    name,
-                    str(len(items)),
-                    f"{statistics.median(rates):.1%}",
-                    f"{max(rates):.1%}",
-                    f"{statistics.median(s['bag_error'] for s, _ in items):.1%}",
-                    f"{statistics.median(r['seconds'] for _, r in items):.1f}",
-                    f"{data['memory_gb']:.1f}",
-                    str(sum(r["error"] is not None for _, r in items)),
-                ]
+                groups[page.language, page.kind].append((page, result))
+        for (language, kind), items in sorted(groups.items()):
+            scores = [
+                evaluate.score_page(r["lines"], p.truth_text(), p.script)
+                for p, r in items
+            ]
+            rows.append(
+                {
+                    "language": language,
+                    "kind": kind,
+                    "engine": name,
+                    "pages": len(items),
+                    "cer": statistics.median(s["cer"] for s in scores),
+                    "worst_cer": max(s["cer"] for s in scores),
+                    "order_free": statistics.median(s["bag_error"] for s in scores),
+                    "seconds": statistics.median(r["seconds"] for _, r in items),
+                    "memory_gb": data["memory_gb"],
+                    "failed": sum(r["error"] is not None for _, r in items),
+                    "test_set": history.test_set_id([p for p, _ in items]),
+                    "code": data.get("code", "unknown"),
+                }
             )
+    return sorted(rows, key=lambda r: (r["language"], r["kind"], r["cer"]))
+
+
+def run_record(pages, version: str, note: str) -> None:
+    history.append(
+        HISTORY,
+        {
+            "version": version,
+            "date": datetime.date.today().isoformat(),
+            "note": note,
+            "machine": machine(),
+            "rows": score_ocr(pages),
+        },
+    )
+    print(f"recorded {version}")
+
+
+def show_history(old: str | None, new: str | None) -> str:
+    records = history.read(HISTORY)
+    listing = [[r["version"], r["date"], r["machine"], r["note"]] for r in records]
+    text = table(["Version", "Date", "Computer", "What changed"], listing)
+    by_name = {r["version"]: r for r in records}
+    if len(records) < 2 and not (old and new):
+        return text
+    before = by_name[old] if old else records[-2]
+    after = by_name[new] if new else records[-1]
+    head = "Language|Kind|Engine|Measure|" + before["version"] + "|" + after["version"]
+    return (
+        text
+        + "\n\n"
+        + table(f"{head}|Change".split("|"), history.compare(before, after))
+    )
+
+
+def report(pages) -> str:
+    scored = {page.id: page for page in pages if page.truth_text()}
+    ocr_rows, flag_rows, fix_rows = [], [], []
+    for row in score_ocr(pages):
+        ocr_rows.append(
+            [
+                row["language"],
+                row["kind"],
+                row["engine"],
+                str(row["pages"]),
+                f"{row['cer']:.1%}",
+                f"{row['worst_cer']:.1%}",
+                f"{row['order_free']:.1%}",
+                f"{row['seconds']:.1f}",
+                f"{row['memory_gb']:.1f}",
+                str(row["failed"]),
+            ]
+        )
+    for name in names("ocr"):
+        data = load("ocr", name)
         if not name.startswith("ppocr"):
             continue
         for other in [None, *(n for n in names("ocr") if n != name)]:
@@ -245,7 +321,7 @@ def report(pages) -> str:
                         f"{data['memory_gb']:.1f}",
                     ]
                 )
-    ocr_head = "Script|Kind|Engine|Pages|Median CER|Worst CER|Order-free error"
+    ocr_head = "Language|Kind|Engine|Pages|Median CER|Worst CER|Order-free error"
     ocr_head += "|Seconds per page|Memory GB|Failed"
     flag_head = "Engine|Second engine|Threshold|Wrong lines missed|Right lines flagged"
     fix_head = "Runtime and source|Input|Lines|Improved|Damaged|Rejected edits"
@@ -274,11 +350,20 @@ def main() -> None:
     fix.add_argument("runtime", choices=RUNTIMES)
     fix.add_argument("--source", choices=ENGINES, required=True)
     commands.add_parser("report").add_argument("output", type=Path)
+    record = commands.add_parser("record")
+    record.add_argument("version")
+    record.add_argument("note")
+    past = commands.add_parser("history")
+    past.add_argument("old", nargs="?")
+    past.add_argument("new", nargs="?")
     commands.add_parser("forget").add_argument("model", choices=MODELS)
     args = parser.parse_args()
 
     if args.command == "forget":
         print(f"freed {MODELS[args.model].forget() / 1e9:.1f} GB")
+        return
+    if args.command == "history":
+        print(show_history(args.old, args.new))
         return
 
     pages = load_manifest(MANIFEST)
@@ -290,6 +375,8 @@ def main() -> None:
         run_draft(pages, args.engine)
     elif args.command == "correct":
         run_correct(pages, args.runtime, args.source)
+    elif args.command == "record":
+        run_record(pages, args.version, args.note)
     else:
         args.output.write_text(report(pages), "utf-8")
         print(f"wrote {args.output}")

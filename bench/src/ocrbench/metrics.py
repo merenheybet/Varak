@@ -11,12 +11,17 @@ from rapidfuzz.distance import Levenshtein
 _INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]")
 # Arabic short vowels and related marks.
 _HARAKAT = re.compile("[\u064b-\u0652\u0670]")
+# Differences between printed books and digital editions that are not OCR errors:
+# undotted final ya, and Arabic or Western digits.
+_ARABIC_FORMS = str.maketrans("ى٠١٢٣٤٥٦٧٨٩", "ي0123456789")
 
 
 def normalize(text: str, script: str) -> str:
     text = _INVISIBLE.sub("", unicodedata.normalize("NFC", text))
     if script == "arabic":
-        text = _HARAKAT.sub("", text)
+        text = _HARAKAT.sub("", text).translate(_ARABIC_FORMS)
+        # Digital editions add their own punctuation, so compare letters and digits.
+        text = "".join(c if c.isalnum() else " " for c in text)
     joiner = "" if script == "japanese" else " "
     return joiner.join(text.split())
 

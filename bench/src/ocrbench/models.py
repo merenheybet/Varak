@@ -66,6 +66,16 @@ MODELS = {
     ),
     "gemma-e4b": Model("ggml-org/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_0.gguf"),
     "qwen-4b": Model("ggml-org/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf"),
+    # The same Qwen file as above, plus its image reader.
+    "qwen-vision": Model(
+        "ggml-org/Qwen3.5-4B-GGUF",
+        "Qwen3.5-4B-Q4_K_M.gguf",
+        "mmproj-Qwen3.5-4B-Q8_0.gguf",
+        "Transcribe the text in this image exactly as written, line by line. "
+        "Keep spelling mistakes. Leave out crossed-out words. "
+        "Do not translate or explain. Output only the text.",
+        2.0,
+    ),
     "gemma-e2b-litert": Model(
         "litert-community/gemma-4-E2B-it-litert-lm", "gemma-4-E2B-it.litertlm"
     ),

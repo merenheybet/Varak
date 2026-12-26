@@ -11,6 +11,11 @@ def test_normalize_arabic_drops_vowels_stretching_and_direction_marks():
     assert normalize("\u200fكَتَـبَ", "arabic") == "كتب"
 
 
+def test_normalize_arabic_ignores_edition_differences():
+    printed = normalize("٥٩٣ (فاطمة) على ؛ مكة .", "arabic")
+    assert printed == normalize("593 - فَاطِمَة علي، مكة", "arabic")
+
+
 def test_normalize_japanese_removes_spaces_and_line_breaks():
     assert normalize("日本 語\nの", "japanese") == "日本語の"
 

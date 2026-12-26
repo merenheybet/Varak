@@ -116,4 +116,6 @@ ENGINES = {
     "nuqta-lines": lambda: VisionEngine("nuqta", by_line=True),
     "nuqta-small-page": lambda: VisionEngine("nuqta-small", by_line=False),
     "nuqta-small-lines": lambda: VisionEngine("nuqta-small", by_line=True),
+    "qwen-page": lambda: VisionEngine("qwen-vision", by_line=False),
+    "qwen-lines": lambda: VisionEngine("qwen-vision", by_line=True),
 }
