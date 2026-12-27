@@ -5,7 +5,7 @@ import time
 
 from PIL import Image
 
-from ocrbench.engines import crop
+from ocrllm.ocr.engines import crop
 from ocrbench.metrics import normalize, substring_distance
 
 SCHEMA = {

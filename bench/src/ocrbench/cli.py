@@ -16,9 +16,9 @@ from pathlib import Path
 import psutil
 
 from ocrbench import accel, correct, evaluate, history, visual
-from ocrbench.engines import ENGINES
-from ocrbench.llama import LlamaServer
-from ocrbench.models import MODELS
+from ocrllm.ocr.engines import ENGINES
+from ocrllm.ocr.llama import LlamaServer
+from ocrllm.ocr.models import MODELS
 from ocrbench.pages import load_image, load_manifest
 from ocrbench.runtimes import RUNTIMES
 

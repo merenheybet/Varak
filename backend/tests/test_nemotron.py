@@ -1,4 +1,4 @@
-from ocrbench.nemotron import parse_blocks
+from ocrllm.ocr.nemotron import parse_blocks
 
 
 def test_parse_blocks_keeps_order_type_and_line_breaks():

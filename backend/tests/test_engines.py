@@ -3,8 +3,8 @@ import io
 
 from PIL import Image, ImageDraw, ImageFont
 
-from ocrbench.engines import PaddleEngine, crop
-from ocrbench.llama import chat_payload
+from ocrllm.ocr.engines import PaddleEngine, crop
+from ocrllm.ocr.llama import chat_payload
 
 
 def test_payload_puts_image_before_prompt_and_adds_schema():
@@ -40,7 +40,7 @@ def test_ppocr_reads_printed_line_with_position():
 
 
 def test_llama_server_uses_small_batches_by_default(monkeypatch):
-    from ocrbench import llama
+    from ocrllm.ocr import llama
 
     seen = []
 

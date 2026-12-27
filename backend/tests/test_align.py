@@ -1,5 +1,5 @@
-from ocrbench.align import align
-from ocrbench.engines import Line, place
+from ocrllm.ocr.align import align
+from ocrllm.ocr.engines import Line, place
 
 
 def row(text, number, right=0.9):

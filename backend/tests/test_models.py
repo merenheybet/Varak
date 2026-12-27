@@ -1,4 +1,4 @@
-from ocrbench import models
+from ocrllm.ocr import models
 
 
 def test_forget_deletes_only_this_models_files(tmp_path, monkeypatch):

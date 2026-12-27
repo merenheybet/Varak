@@ -1,11 +1,25 @@
 """Model files and the settings their authors recommend."""
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
+from platformdirs import user_data_dir
 
-MODELS_DIR = Path(__file__).resolve().parents[3] / "models"
+_CHECKOUT = Path(__file__).resolve().parents[4] / "models"
+
+
+def _models_dir() -> Path:
+    if chosen := os.environ.get("OCRLLM_MODELS"):
+        return Path(chosen)
+    # In a source checkout, models are kept beside the code.
+    if (_CHECKOUT.parent / "backend").is_dir():
+        return _CHECKOUT
+    return Path(user_data_dir("OCRLLM", appauthor=False)) / "models"
+
+
+MODELS_DIR = _models_dir()
 
 
 NUQTA_PROMPT = (

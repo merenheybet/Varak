@@ -3,14 +3,9 @@ name = "ocrbench"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "huggingface-hub>=0.30",
-  "httpx>=0.28",
-  "pillow>=11",
+  "ocrllm",  # The backend, installed from ../backend.
   "psutil>=6",
-  "pypdfium2>=5",
   "rapidfuzz>=3",
-  "rapidocr[rtl]==3.10.1",
-  "onnxruntime==1.32.0",
 ]
 
 [project.optional-dependencies]

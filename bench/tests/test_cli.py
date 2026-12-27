@@ -3,7 +3,7 @@ import json
 from PIL import Image
 
 from ocrbench import cli
-from ocrbench.engines import Line
+from ocrllm.ocr.engines import Line
 from ocrbench.pages import load_manifest
 
 

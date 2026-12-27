@@ -4,8 +4,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-import pypdfium2
-from PIL import Image, ImageOps
+from ocrllm.ocr.images import load_page
+from PIL import Image
 
 SCRIPTS = {
     "en": "latin",
@@ -16,7 +16,6 @@ SCRIPTS = {
     "ja": "japanese",
 }
 KINDS = {"print", "handwritten"}
-MAX_SIDE = 3500  # Pixels. Phone scans can claim a paper size of over half a metre.
 
 
 @dataclass(frozen=True)
@@ -61,15 +60,4 @@ def load_manifest(path: Path) -> list[Page]:
 
 
 def load_image(page: Page) -> Image.Image:
-    if page.file.suffix.lower() == ".pdf":
-        with pypdfium2.PdfDocument(page.file) as pdf:
-            sheet = pdf[page.number - 1]
-            scale = min(300 / 72, MAX_SIDE / max(sheet.get_size()))
-            return sheet.render(scale=scale).to_pil().convert("RGB")
-    with Image.open(page.file) as image:
-        return ImageOps.exif_transpose(image).convert("RGB")
-
-
-def fit_megapixels(image: Image.Image, megapixels: float) -> Image.Image:
-    factor = (megapixels * 1_000_000 / (image.width * image.height)) ** 0.5
-    return image.resize((round(image.width * factor), round(image.height * factor)))
+    return load_page(page.file, page.number)

@@ -7,13 +7,13 @@ from rapidfuzz.distance import Levenshtein
 from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
-from ocrbench.align import align
-from ocrbench.layout import reading_order
-from ocrbench.llama import LlamaServer
-from ocrbench.metrics import normalize
-from ocrbench.models import MODELS
-from ocrbench.nemotron import NemotronEngine
-from ocrbench.pages import fit_megapixels
+from ocrllm.ocr.align import align
+from ocrllm.ocr.layout import reading_order
+from ocrllm.ocr.llama import LlamaServer
+from ocrllm.ocr.text import normalize
+from ocrllm.ocr.models import MODELS
+from ocrllm.ocr.nemotron import NemotronEngine
+from ocrllm.ocr.images import fit_megapixels
 
 
 @dataclass(frozen=True)
