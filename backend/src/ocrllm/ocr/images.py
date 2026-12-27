@@ -8,12 +8,21 @@ from PIL import Image, ImageOps
 MAX_SIDE = 3500  # Pixels. Phone scans can claim a paper size of over half a metre.
 
 
-def page_count(file: Path) -> int:
+def page_aspects(file: Path) -> list[float]:
+    """Width divided by height of each page, without drawing the pages."""
     if file.suffix.lower() == ".pdf":
         with pypdfium2.PdfDocument(file) as pdf:
-            return len(pdf)
+            sizes = [pdf.get_page_size(index) for index in range(len(pdf))]
+        return [width / height for width, height in sizes]
     with Image.open(file) as image:
-        return getattr(image, "n_frames", 1)
+        # Phones often store a turned picture together with a note to turn it back.
+        turned = image.getexif().get(0x0112, 1) >= 5
+        result = []
+        for index in range(getattr(image, "n_frames", 1)):
+            image.seek(index)
+            width, height = image.size
+            result.append(height / width if turned else width / height)
+        return result
 
 
 def load_page(file: Path, number: int = 1) -> Image.Image:

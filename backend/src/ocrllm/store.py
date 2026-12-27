@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS documents (
 );
 CREATE TABLE IF NOT EXISTS pages (
   id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
-  number INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'queued', error TEXT,
+  number INTEGER NOT NULL, aspect REAL NOT NULL, status TEXT NOT NULL DEFAULT 'queued', error TEXT,
   engine TEXT, seconds REAL, UNIQUE (document_id, number)
 );
 CREATE TABLE IF NOT EXISTS lines (
@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS versions (
   id INTEGER PRIMARY KEY, change_id INTEGER NOT NULL REFERENCES changes ON DELETE CASCADE,
   line_id INTEGER NOT NULL REFERENCES lines ON DELETE CASCADE,
   before TEXT NOT NULL, after TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
+  role TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
+  line_id INTEGER REFERENCES lines ON DELETE SET NULL,
+  start INTEGER, "end" INTEGER, quote TEXT, proposal TEXT, created REAL NOT NULL
 );
 """
 
@@ -57,6 +63,10 @@ class Store:
         self._db.executescript(_SCHEMA)
         # Work that was interrupted by a crash starts again.
         self._db.execute("UPDATE pages SET status = 'queued' WHERE status = 'running'")
+        self._db.execute(
+            "UPDATE messages SET state = 'failed', text = 'This was interrupted.'"
+            " WHERE state = 'thinking'"
+        )
 
     def close(self) -> None:
         with self._lock:
@@ -86,8 +96,9 @@ class Store:
     # Documents and pages
 
     def add_document(
-        self, name: str, file: str, language: str, handwritten: bool, pages: int
+        self, name: str, file: str, language: str, handwritten: bool, pages: list[float]
     ) -> str:
+        """pages holds each page's width divided by its height."""
         key = uuid.uuid4().hex
         with self._write() as db:
             db.execute(
@@ -95,8 +106,8 @@ class Store:
                 (key, name, file, language, handwritten, time.time()),
             )
             db.executemany(
-                "INSERT INTO pages (document_id, number) VALUES (?, ?)",
-                [(key, number) for number in range(1, pages + 1)],
+                "INSERT INTO pages (document_id, number, aspect) VALUES (?, ?, ?)",
+                [(key, number, aspect) for number, aspect in enumerate(pages, 1)],
             )
         return key
 
@@ -110,7 +121,7 @@ class Store:
     def _with_pages(self, document: dict) -> dict:
         document["handwritten"] = bool(document["handwritten"])
         document["pages"] = self._all(
-            "SELECT number, status, error, engine, seconds FROM pages"
+            "SELECT number, aspect, status, error, engine, seconds FROM pages"
             " WHERE document_id = ? ORDER BY number",
             document["id"],
         )
@@ -303,6 +314,60 @@ class Store:
                 "UPDATE changes SET undone = ? WHERE id = ?", (int(back), row["id"])
             )
             return dict(row)
+
+    # Chat
+
+    def add_message(
+        self, document: str, role: str, text: str, state: str, anchor: dict | None
+    ) -> int:
+        self.document(document)
+        place = anchor or {}
+        with self._write() as db:
+            return db.execute(
+                'INSERT INTO messages (document_id, role, text, state, line_id, start,'
+                ' "end", quote, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (
+                    document,
+                    role,
+                    text,
+                    state,
+                    place.get("line"),
+                    place.get("start"),
+                    place.get("end"),
+                    place.get("found"),
+                    time.time(),
+                ),
+            ).lastrowid
+
+    def update_message(
+        self, key: int, text: str, state: str, proposal: dict | None
+    ) -> None:
+        saved = json.dumps(proposal, ensure_ascii=False) if proposal else None
+        with self._write() as db:
+            db.execute(
+                "UPDATE messages SET text = ?, state = ?, proposal = ? WHERE id = ?",
+                (text, state, saved, key),
+            )
+
+    @staticmethod
+    def _message(row: dict) -> dict:
+        return row | {"proposal": json.loads(row["proposal"] or "null")}
+
+    def message(self, key: int) -> dict:
+        return self._message(self._one("SELECT * FROM messages WHERE id = ?", key))
+
+    def messages(self, document: str) -> list[dict]:
+        rows = self._all(
+            "SELECT * FROM messages WHERE document_id = ? ORDER BY id", document
+        )
+        return [self._message(row) for row in rows]
+
+    def clear_messages(self, document: str) -> None:
+        with self._write() as db:
+            db.execute(
+                "DELETE FROM messages WHERE document_id = ? AND state != 'thinking'",
+                (document,),
+            )
 
     def history(self, line_id: int) -> list[dict]:
         return self._all(

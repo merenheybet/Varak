@@ -11,6 +11,7 @@ Point = tuple[float, float]
 
 class PageInfo(BaseModel):
     number: int
+    aspect: float = Field(description="Width divided by height")
     status: Status
     error: str | None
     engine: str | None
@@ -100,6 +101,46 @@ class Version(BaseModel):
     undone: bool
 
 
+class Anchor(BaseModel):
+    """The text a comment is about."""
+
+    line: int
+    start: int
+    end: int
+    found: str = Field(min_length=1, description="The selected text")
+
+
+class Ask(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    page: int = Field(description="The page the user is looking at")
+    anchor: Anchor | None = None
+    auto_apply: bool = False
+
+
+class Proposal(BaseModel):
+    replacement: str | None = Field(description="Null if this only shows matches")
+    matches: list[Match]
+
+
+class Message(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    text: str
+    state: Literal[
+        "none", "thinking", "found", "open", "applied", "rejected", "failed"
+    ]
+    line_id: int | None
+    start: int | None
+    end: int | None
+    quote: str | None
+    proposal: Proposal | None
+    created: float
+
+
+class Chosen(BaseModel):
+    matches: list[int] = Field(min_length=1, description="Positions in the proposal")
+
+
 class QueueState(BaseModel):
     paused: bool
 
@@ -112,7 +153,7 @@ class Viewed(BaseModel):
 class Event(BaseModel):
     """One message on the event stream."""
 
-    type: Literal["page", "document", "queue"]
+    type: Literal["page", "document", "queue", "message"]
     document: str | None = None
     number: int | None = None
     status: Status | None = None

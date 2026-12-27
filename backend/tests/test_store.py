@@ -19,7 +19,7 @@ def store(tmp_path):
 
 @pytest.fixture
 def document(store):
-    key = store.add_document("a.pdf", "a.pdf", "en", False, 3)
+    key = store.add_document("a.pdf", "a.pdf", "en", False, [0.7, 0.7, 0.7])
     page = store.page(key, 1)
     store.replace_lines(page["id"], [line("a modem city"), line("old modem", LOW)])
     return key
@@ -56,7 +56,7 @@ def test_stale_change_is_refused_and_changes_nothing(store, document):
 
 
 def test_lines_of_other_documents_cannot_be_changed(store, document):
-    other = store.add_document("b.pdf", "b.pdf", "en", False, 1)
+    other = store.add_document("b.pdf", "b.pdf", "en", False, [0.7])
     a = store.document_lines(document)[0]
     with pytest.raises(Missing):
         store.change(other, {a["id"]: (a["text"], "x")}, "ai", "z")

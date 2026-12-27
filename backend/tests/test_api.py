@@ -1,4 +1,5 @@
 import io
+import json
 import time
 
 import pytest
@@ -22,9 +23,36 @@ def fake_read(task):
     ]
 
 
+class FakeModels:
+    """Answers with whatever a test puts into plan."""
+
+    def __init__(self):
+        self.plan = {}
+        self.prompts = []
+
+    def think(self, prompt, schema):
+        self.prompts.append(prompt)
+        if isinstance(self.plan, Exception):
+            raise self.plan
+        return json.dumps({"find": "", "replace": "", "answer": ""} | self.plan)
+
+    def look(self, file, number, line):
+        return "Gallough and Callough"
+
+    def prepare(self):
+        pass
+
+    close_vision = close = prepare
+
+
 @pytest.fixture
-def client(tmp_path):
-    app = create_app(tmp_path, "secret", read=fake_read)
+def models():
+    return FakeModels()
+
+
+@pytest.fixture
+def client(tmp_path, models):
+    app = create_app(tmp_path, "secret", read=fake_read, models=models)
     with TestClient(app, base_url="http://127.0.0.1", headers=HEADERS) as client:
         yield client
 
@@ -148,9 +176,92 @@ def test_cache_keeps_recent_images(tmp_path):
 
 
 def test_contract_file_is_up_to_date(tmp_path):
-    import json
     from pathlib import Path
 
     saved = Path(__file__).parents[1] / "openapi.json"
-    current = create_app(tmp_path, "secret", read=fake_read).openapi()
+    current = create_app(tmp_path, "secret").openapi()
     assert json.loads(saved.read_text("utf-8")) == json.loads(json.dumps(current))
+
+
+def ask(client, document, text, **options):
+    body = {"text": text, "page": 1} | options
+    assert client.post(f"{document}/messages", json=body).status_code == 202
+    for _ in range(100):
+        last = client.get(f"{document}/messages").json()[-1]
+        if last["state"] != "thinking":
+            return last
+        time.sleep(0.02)
+    raise AssertionError("no answer")
+
+
+def page_texts(client, document):
+    return [x["text"] for x in client.get(f"{document}/pages/1").json()["lines"]]
+
+
+REPLACE = {"action": "replace_everywhere", "find": "Callough", "replace": "Gal"}
+
+
+def test_chat_previews_first_and_applies_only_what_was_chosen(client, document, models):
+    models.plan = REPLACE
+    answer = ask(client, document, "replace it")
+    assert answer["state"] == "open"
+    assert [m["exact"] for m in answer["proposal"]["matches"]] == [True, True, False]
+    assert page_texts(client, document)[0] == "Callough and Callough"
+    url = f"/api/v1/messages/{answer['id']}"
+    done = client.post(f"{url}/apply", json={"matches": [1]}).json()
+    assert done["state"] == "applied"
+    assert page_texts(client, document)[0] == "Callough and Gal"
+    assert client.post(f"{url}/apply", json={"matches": [0]}).status_code == 409
+    client.post(f"{document}/undo")
+    assert page_texts(client, document)[0] == "Callough and Callough"
+
+
+def test_auto_apply_leaves_uncertain_matches_alone(client, document, models):
+    models.plan = REPLACE
+    answer = ask(client, document, "replace it", auto_apply=True)
+    assert answer["state"] == "applied" and "1 uncertain" in answer["text"]
+    assert page_texts(client, document) == ["Gal and Gal", "in Calloughs para-"]
+
+
+def test_comment_on_selected_text(client, document, models):
+    line = client.get(f"{document}/pages/1").json()["lines"][0]
+    anchor = {"line": line["id"], "start": 0, "end": 8, "found": "Callough"}
+    models.plan = {"action": "change_selection", "replace": "Mr Gal"}
+    answer = ask(client, document, "should be Mr Gal", anchor=anchor)
+    assert answer["quote"] == "Callough" and answer["line_id"] == line["id"]
+    assert '(selected: "Callough")' in models.prompts[-1]
+    client.post(f"/api/v1/messages/{answer['id']}/apply", json={"matches": [0]})
+    assert page_texts(client, document)[0] == "Mr Gal and Callough"
+    stale = {"text": "x", "page": 1, "anchor": anchor}
+    assert client.post(f"{document}/messages", json=stale).status_code == 409
+
+
+def test_fix_selection_reads_the_scan(client, document, models):
+    line = client.get(f"{document}/pages/1").json()["lines"][0]
+    anchor = {"line": line["id"], "start": 0, "end": 8, "found": "Callough"}
+    models.plan = {"action": "fix_selection"}
+    answer = ask(client, document, "fix this", anchor=anchor)
+    assert answer["proposal"]["replacement"] == "Gallough and Callough"
+
+
+def test_other_answers(client, document, models):
+    models.plan = {"action": "fix_selection"}
+    assert "select" in ask(client, document, "fix this")["text"]
+    models.plan = REPLACE | {"find": "Nobody"}
+    assert "found no" in ask(client, document, "x")["text"]
+    models.plan = {"action": "find", "find": "para"}
+    assert ask(client, document, "x")["state"] == "found"
+    models.plan = {"action": "answer", "answer": "Hello."}
+    assert ask(client, document, "hi")["text"] == "Hello."
+    models.plan = RuntimeError("model crashed")
+    assert ask(client, document, "x")["state"] == "failed"
+    client.delete(f"{document}/messages")
+    assert client.get(f"{document}/messages").json() == []
+
+
+def test_rejected_suggestion_changes_nothing(client, document, models):
+    models.plan = REPLACE
+    answer = ask(client, document, "x")
+    url = f"/api/v1/messages/{answer['id']}"
+    assert client.post(f"{url}/reject").json()["state"] == "rejected"
+    assert client.post(f"{url}/apply", json={"matches": [0]}).status_code == 409

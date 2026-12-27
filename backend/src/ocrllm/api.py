@@ -14,7 +14,9 @@ from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request, Upl
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ocrllm import schemas
-from ocrllm.ocr.images import load_page, page_count
+from ocrllm.assistant import Assistant, replacements
+from ocrllm.models import Models
+from ocrllm.ocr.images import load_page, page_aspects
 from ocrllm.paragraphs import group, joins_next
 from ocrllm.positions import word_boxes
 from ocrllm.search import find
@@ -104,21 +106,29 @@ def _full_page(page: dict, lines: list[dict], script: str) -> dict:
     return page | {"lines": result, "paragraphs": group(lines)}
 
 
-def create_app(data: Path, token: str, read=None) -> FastAPI:
-    """read can replace the OCR process, for tests."""
+def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
+    """read and models can replace the real OCR and language models, for tests."""
     files, cache = data / "files", data / "cache"
     files.mkdir(parents=True, exist_ok=True)
     store = Store(data / "ocrllm.db")
     events = Events()
     process = None if read else OcrProcess()
-    queue = Queue(store, read or process.read, files, events.send)
+    # Only one large model is loaded at a time: OCR and chat make room for each other.
+    models = models or Models(make_room=process.close if process else lambda: None)
+    queue = Queue(
+        store, read or process.read, files, events.send, before_large=models.close_vision
+    )
+    assistant = Assistant(store, models.think, models.look, files, events.send)
 
     @asynccontextmanager
     async def lifespan(_):
         queue.start()
+        assistant.start()
         yield
         events.close()
         queue.stop()
+        assistant.stop()
+        await asyncio.to_thread(models.close)
         if process:
             await asyncio.to_thread(process.close)
 
@@ -168,7 +178,7 @@ def create_app(data: Path, token: str, read=None) -> FastAPI:
         with stored.open("wb") as target:
             shutil.copyfileobj(file.file, target)
         try:
-            pages = page_count(stored)
+            pages = page_aspects(stored)
         except Exception as problem:
             stored.unlink()
             locked = "password" in str(problem).lower()
@@ -290,21 +300,10 @@ def create_app(data: Path, token: str, read=None) -> FastAPI:
     def replace(document: str, request: schemas.Replace):
         """Changes the chosen places as one step, which one undo reverts."""
         store.document(document)
-        by_line: dict[int, list[schemas.Place]] = {}
-        for place in request.places:
-            by_line.setdefault(place.line, []).append(place)
-        texts = {}
-        for key, places in by_line.items():
-            old = text = store.line(key)["text"]
-            limit = len(old)
-            for place in sorted(places, key=lambda p: p.start, reverse=True):
-                if not 0 <= place.start < place.end <= limit:
-                    raise Conflict("two of these places overlap, or do not exist")
-                if old[place.start : place.end] != place.found:
-                    raise Conflict("the text has changed in the meantime")
-                text = text[: place.start] + request.replacement + text[place.end :]
-                limit = place.start
-            texts[key] = (old, text)
+        places = [place.model_dump() for place in request.places]
+        texts = replacements(
+            places, request.replacement, lambda line: store.line(line)["text"]
+        )
         label = f"Replace with “{request.replacement}”"
         change = store.change(document, texts, "user", label)
         events.send({"type": "document", "document": document})
@@ -323,6 +322,43 @@ def create_app(data: Path, token: str, read=None) -> FastAPI:
         if change:
             events.send({"type": "document", "document": document})
         return {"label": change["label"] if change else None}
+
+    # Chat and comments
+
+    @api.get("/documents/{document}/messages", response_model=list[schemas.Message])
+    def list_messages(document: str):
+        store.document(document)
+        return store.messages(document)
+
+    @api.post(
+        "/documents/{document}/messages",
+        response_model=schemas.Message,
+        status_code=202,
+    )
+    def ask(document: str, request: schemas.Ask):
+        """The answer arrives as another message. An event tells when."""
+        anchor = request.anchor.model_dump() if request.anchor else None
+        return assistant.ask(
+            document, request.text.strip(), request.page, anchor, request.auto_apply
+        )
+
+    @api.delete("/documents/{document}/messages", status_code=204)
+    def clear_messages(document: str):
+        store.clear_messages(document)
+        events.send({"type": "message", "document": document})
+
+    @api.post("/messages/{message}/apply", response_model=schemas.Message)
+    def apply_message(message: int, chosen: schemas.Chosen):
+        return assistant.apply(message, chosen.matches)
+
+    @api.post("/messages/{message}/reject", response_model=schemas.Message)
+    def reject_message(message: int):
+        return assistant.reject(message)
+
+    @api.post("/assistant/prepare", status_code=202)
+    def prepare_assistant():
+        """Loads the chat model, so that the first answer comes quickly."""
+        threading.Thread(target=models.prepare, daemon=True).start()
 
     @api.get(
         "/events",

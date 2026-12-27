@@ -38,7 +38,7 @@ def main() -> None:
         import tempfile
 
         with tempfile.TemporaryDirectory() as folder:
-            contract = create_app(Path(folder), token, read=lambda task: []).openapi()
+            contract = create_app(Path(folder), token).openapi()
         json.dump(contract, sys.stdout, indent=1, ensure_ascii=False)
         print()
         return

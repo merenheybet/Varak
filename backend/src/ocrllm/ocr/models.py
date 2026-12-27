@@ -78,6 +78,8 @@ MODELS = {
         NUQTA_PROMPT,
         2.4,
     ),
+    "qwen-chat": Model("ggml-org/Qwen3.5-0.8B-GGUF", "Qwen3.5-0.8B-Q8_0.gguf"),
+    "qwen-chat-2b": Model("unsloth/Qwen3.5-2B-GGUF", "Qwen3.5-2B-Q4_K_M.gguf"),
     "gemma-e4b": Model("ggml-org/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_0.gguf"),
     "qwen-4b": Model("ggml-org/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf"),
     # The same Qwen file as above, plus its image reader.

@@ -138,11 +138,13 @@ class OcrProcess:
 class Queue:
     """Reads one page at a time and reports every step."""
 
-    def __init__(self, store, read, files: Path, report):
+    def __init__(self, store, read, files: Path, report, before_large=lambda: None):
+        """before_large is called before a large model is loaded for OCR."""
         self._store = store
         self._read = read
         self._files = files
         self._report = report
+        self._before_large = before_large
         self._wake = threading.Event()
         self._stopping = False
         self.paused = False
@@ -184,6 +186,8 @@ class Queue:
         report("running")
         start = time.perf_counter()
         try:
+            if engine == "qwen-placed":
+                self._before_large()
             task = Task(
                 self._files / page["file"], page["number"], page["language"], engine
             )
