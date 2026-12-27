@@ -101,6 +101,53 @@
      }
     }
    },
+   "patch": {
+    "summary": "Change Document",
+    "operationId": "change_document_api_v1_documents__document__patch",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocumentChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Document"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
    "delete": {
     "summary": "Delete Document",
     "operationId": "delete_document_api_v1_documents__document__delete",
@@ -118,6 +165,44 @@
     "responses": {
      "204": {
       "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/ocr": {
+   "post": {
+    "summary": "Read All Again",
+    "description": "Reads every page again. Lines the user has edited are kept.",
+    "operationId": "read_all_again_api_v1_documents__document__ocr_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
      },
      "422": {
       "description": "Validation Error",
@@ -262,6 +347,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ReadAgain"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Choice"
+       }
+      }
+     }
+    },
     "responses": {
      "202": {
       "description": "Successful Response",
@@ -902,6 +1004,162 @@
     }
    }
   },
+  "/api/v1/assistant": {
+   "get": {
+    "summary": "Get Assistant",
+    "operationId": "get_assistant_api_v1_assistant_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AssistantState"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings": {
+   "get": {
+    "summary": "Get Settings",
+    "operationId": "get_settings_api_v1_settings_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Settings"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/server": {
+   "put": {
+    "summary": "Set Server",
+    "operationId": "set_server_api_v1_settings_server_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ServerChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Settings"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/claude": {
+   "put": {
+    "summary": "Set Claude",
+    "operationId": "set_claude_api_v1_settings_claude_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClaudeChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Settings"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/{name}/test": {
+   "post": {
+    "summary": "Test Settings",
+    "description": "Tries to connect. Sends no document content.",
+    "operationId": "test_settings_api_v1_settings__name__test_post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "server",
+        "claude"
+       ],
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TestResult"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/events": {
    "get": {
     "summary": "Listen",
@@ -983,6 +1241,16 @@
       "type": "boolean",
       "title": "Auto Apply",
       "default": false
+     },
+     "helper": {
+      "type": "string",
+      "enum": [
+       "local",
+       "server",
+       "claude"
+      ],
+      "title": "Helper",
+      "default": "local"
      }
     },
     "type": "object",
@@ -991,6 +1259,25 @@
      "page"
     ],
     "title": "Ask"
+   },
+   "AssistantState": {
+    "properties": {
+     "always_on": {
+      "type": "boolean",
+      "title": "Always On",
+      "description": "Can stay loaded without slowing things down"
+     },
+     "ready": {
+      "type": "boolean",
+      "title": "Ready"
+     }
+    },
+    "type": "object",
+    "required": [
+     "always_on",
+     "ready"
+    ],
+    "title": "AssistantState"
    },
    "Body_add_document_api_v1_documents_post": {
     "properties": {
@@ -1016,6 +1303,21 @@
       "type": "boolean",
       "title": "Handwritten",
       "default": false
+     },
+     "prepare": {
+      "type": "boolean",
+      "title": "Prepare",
+      "default": false
+     },
+     "reader": {
+      "type": "string",
+      "enum": [
+       "local",
+       "server",
+       "claude"
+      ],
+      "title": "Reader",
+      "default": "local"
      }
     },
     "type": "object",
@@ -1060,6 +1362,11 @@
       "minItems": 1,
       "title": "Matches",
       "description": "Positions in the proposal"
+     },
+     "later": {
+      "type": "boolean",
+      "title": "Later",
+      "default": false
      }
     },
     "type": "object",
@@ -1067,6 +1374,56 @@
      "matches"
     ],
     "title": "Chosen"
+   },
+   "ClaudeChange": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key",
+      "description": "Null keeps the saved key"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model"
+    ],
+    "title": "ClaudeChange"
+   },
+   "ClaudeSettings": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "has_key": {
+      "type": "boolean",
+      "title": "Has Key"
+     },
+     "ready": {
+      "type": "boolean",
+      "title": "Ready"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model",
+     "has_key",
+     "ready"
+    ],
+    "title": "ClaudeSettings"
    },
    "Document": {
     "properties": {
@@ -1094,6 +1451,21 @@
       "type": "boolean",
       "title": "Handwritten"
      },
+     "prepare": {
+      "type": "boolean",
+      "title": "Prepare",
+      "description": "Show progress until every page is read"
+     },
+     "reader": {
+      "type": "string",
+      "enum": [
+       "local",
+       "server",
+       "claude"
+      ],
+      "title": "Reader",
+      "description": "Who reads the pages"
+     },
      "created": {
       "type": "number",
       "title": "Created"
@@ -1112,10 +1484,25 @@
      "name",
      "language",
      "handwritten",
+     "prepare",
+     "reader",
      "created",
      "pages"
     ],
     "title": "Document"
+   },
+   "DocumentChange": {
+    "properties": {
+     "prepare": {
+      "type": "boolean",
+      "title": "Prepare"
+     }
+    },
+    "type": "object",
+    "required": [
+     "prepare"
+    ],
+    "title": "DocumentChange"
    },
    "Event": {
     "properties": {
@@ -1125,7 +1512,8 @@
        "page",
        "document",
        "queue",
-       "message"
+       "message",
+       "writing"
       ],
       "title": "Type"
      },
@@ -1168,6 +1556,40 @@
        }
       ],
       "title": "Status"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     },
+     "message": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text",
+      "description": "The answer written so far"
      }
     },
     "type": "object",
@@ -1640,6 +2062,18 @@
       "title": "Replacement",
       "description": "Null if this only shows matches"
      },
+     "later": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Later",
+      "description": "Can also be replaced on pages that are read later"
+     },
      "matches": {
       "items": {
        "$ref": "#/components/schemas/Match"
@@ -1668,6 +2102,28 @@
     ],
     "title": "QueueState"
    },
+   "ReadAgain": {
+    "properties": {
+     "reader": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "local",
+         "server",
+         "claude"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reader"
+     }
+    },
+    "type": "object",
+    "title": "ReadAgain"
+   },
    "Replace": {
     "properties": {
      "replacement": {
@@ -1683,6 +2139,18 @@
       "maxItems": 20000,
       "minItems": 1,
       "title": "Places"
+     },
+     "later": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Later",
+      "description": "Also replace this on pages that are read later"
      }
     },
     "type": "object",
@@ -1707,6 +2175,83 @@
     ],
     "title": "Search"
    },
+   "ServerChange": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Url"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Model",
+      "default": ""
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key",
+      "description": "Null keeps the saved key"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url"
+    ],
+    "title": "ServerChange"
+   },
+   "ServerSettings": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "has_key": {
+      "type": "boolean",
+      "title": "Has Key"
+     },
+     "ready": {
+      "type": "boolean",
+      "title": "Ready"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url",
+     "model",
+     "has_key",
+     "ready"
+    ],
+    "title": "ServerSettings"
+   },
+   "Settings": {
+    "properties": {
+     "server": {
+      "$ref": "#/components/schemas/ServerSettings"
+     },
+     "claude": {
+      "$ref": "#/components/schemas/ClaudeSettings"
+     }
+    },
+    "type": "object",
+    "required": [
+     "server",
+     "claude"
+    ],
+    "title": "Settings",
+    "description": "Helpers outside this computer. Keys are never returned."
+   },
    "Step": {
     "properties": {
      "label": {
@@ -1727,6 +2272,32 @@
      "label"
     ],
     "title": "Step"
+   },
+   "TestResult": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Models",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "ok",
+     "message"
+    ],
+    "title": "TestResult"
    },
    "ValidationError": {
     "properties": {

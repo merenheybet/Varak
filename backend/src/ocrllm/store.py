@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS versions (
   line_id INTEGER NOT NULL REFERENCES lines ON DELETE CASCADE,
   before TEXT NOT NULL, after TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS rules (
+  id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
+  change_id INTEGER NOT NULL REFERENCES changes ON DELETE CASCADE,
+  find TEXT NOT NULL, replacement TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
   role TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
@@ -42,6 +47,17 @@ CREATE TABLE IF NOT EXISTS messages (
   start INTEGER, "end" INTEGER, quote TEXT, proposal TEXT, created REAL NOT NULL
 );
 """
+
+
+# Columns that later versions of the app have added.
+_ADDED = {
+    "documents": {
+        "prepare": "INTEGER NOT NULL DEFAULT 0",
+        "reader": "TEXT NOT NULL DEFAULT 'local'",
+    },
+    "pages": {"reader": "TEXT"},
+    "lines": {"marks": "TEXT"},
+}
 
 
 class Missing(LookupError):
@@ -61,6 +77,11 @@ class Store:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.executescript(_SCHEMA)
+        for table, columns in _ADDED.items():
+            known = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
+            for name, kind in columns.items():
+                if name not in known:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         # Work that was interrupted by a crash starts again.
         self._db.execute("UPDATE pages SET status = 'queued' WHERE status = 'running'")
         self._db.execute(
@@ -96,14 +117,22 @@ class Store:
     # Documents and pages
 
     def add_document(
-        self, name: str, file: str, language: str, handwritten: bool, pages: list[float]
+        self,
+        name: str,
+        file: str,
+        language: str,
+        handwritten: bool,
+        pages: list[float],
+        prepare: bool = False,
+        reader: str = "local",
     ) -> str:
         """pages holds each page's width divided by its height."""
         key = uuid.uuid4().hex
         with self._write() as db:
             db.execute(
-                "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?)",
-                (key, name, file, language, handwritten, time.time()),
+                "INSERT INTO documents (id, name, file, language, handwritten, created,"
+                " prepare, reader) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (key, name, file, language, handwritten, time.time(), prepare, reader),
             )
             db.executemany(
                 "INSERT INTO pages (document_id, number, aspect) VALUES (?, ?, ?)",
@@ -120,6 +149,7 @@ class Store:
 
     def _with_pages(self, document: dict) -> dict:
         document["handwritten"] = bool(document["handwritten"])
+        document["prepare"] = bool(document["prepare"])
         document["pages"] = self._all(
             "SELECT number, aspect, status, error, engine, seconds FROM pages"
             " WHERE document_id = ? ORDER BY number",
@@ -132,6 +162,11 @@ class Store:
         with self._write() as db:
             db.execute("DELETE FROM documents WHERE id = ?", (key,))
 
+    def set_prepare(self, key: str, prepare: bool) -> None:
+        self.document(key)
+        with self._write() as db:
+            db.execute("UPDATE documents SET prepare = ? WHERE id = ?", (prepare, key))
+
     def page(self, document: str, number: int) -> dict:
         return self._one(
             "SELECT * FROM pages WHERE document_id = ? AND number = ?", document, number
@@ -143,7 +178,8 @@ class Store:
         """The page being viewed goes first, then the pages after it."""
         document, number = viewed or ("", 0)
         rows = self._all(
-            "SELECT p.*, d.file, d.language, d.handwritten FROM pages p"
+            "SELECT p.*, d.file, d.language, d.handwritten,"
+            " coalesce(p.reader, d.reader) AS helper FROM pages p"
             " JOIN documents d ON d.id = p.document_id WHERE p.status = 'queued'"
             " ORDER BY p.document_id != ?, p.number < ?, d.created, p.number LIMIT 1",
             document,
@@ -166,14 +202,17 @@ class Store:
                 (status, error, seconds, engine, page_id),
             )
 
-    def queue(self, document: str, number: int | None = None) -> None:
+    def queue(
+        self, document: str, number: int | None = None, reader: str | None = None
+    ) -> None:
+        """reader is who reads these pages. None keeps the document's choice."""
         self.document(document)
         with self._write() as db:
             db.execute(
-                "UPDATE pages SET status = 'queued', error = NULL"
+                "UPDATE pages SET status = 'queued', error = NULL, reader = ?"
                 " WHERE document_id = ? AND (? IS NULL OR number = ?)"
                 " AND status != 'running'",
-                (document, number, number),
+                (reader, document, number, number),
             )
 
     def cancel(self, document: str) -> None:
@@ -196,6 +235,7 @@ class Store:
     def _line(row: dict) -> dict:
         return row | {
             "polygon": json.loads(row["polygon"]),
+            "marks": json.loads(row["marks"] or "null"),
             "edited": bool(row["edited"]),
         }
 
@@ -234,7 +274,7 @@ class Store:
                     continue
                 db.execute(
                     "INSERT INTO lines (page_id, place, polygon, direction, original,"
-                    " text, confidence) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    " text, confidence, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         page_id,
                         place,
@@ -243,15 +283,24 @@ class Store:
                         line["text"],
                         line["text"],
                         line["confidence"],
+                        json.dumps(line.get("marks")),
                     ),
                 )
 
     # Changes
 
     def change(
-        self, document: str, texts: dict[int, tuple[str, str]], source: str, label: str
+        self,
+        document: str,
+        texts: dict[int, tuple[str, str]],
+        source: str,
+        label: str,
+        later: tuple[str, str] | None = None,
     ) -> int | None:
-        """Changes several lines as one step. texts: line id -> (expected, new)."""
+        """Changes several lines as one step. texts: line id -> (expected, new).
+
+        later is (find, replacement) for pages that have not been read yet.
+        """
         with self._write() as db:
             work = []
             for line_id, (expected, new) in texts.items():
@@ -266,7 +315,7 @@ class Store:
                     raise Conflict("the text has changed in the meantime")
                 if new != expected:
                     work.append((line_id, expected, new))
-            if not work:
+            if not work and not later:
                 return None
             # A new change ends the chance to redo what was undone before.
             db.execute(
@@ -284,7 +333,32 @@ class Store:
             )
             for line_id, _, new in work:
                 self._set_text(db, line_id, new)
+            if later:
+                db.execute(
+                    "INSERT INTO rules (document_id, change_id, find, replacement)"
+                    " VALUES (?, ?, ?, ?)",
+                    (document, key, *later),
+                )
         return key
+
+    def rules(self, document: str) -> list[dict]:
+        """Changes that also apply to pages read later. Undoing one ends it."""
+        return self._all(
+            "SELECT r.* FROM rules r JOIN changes c ON c.id = r.change_id"
+            " WHERE r.document_id = ? AND c.undone = 0 ORDER BY r.id",
+            document,
+        )
+
+    def extend_change(self, change: int, texts: dict[int, tuple[str, str]]) -> None:
+        """Adds lines to an earlier change, so that one undo still reverts it all."""
+        with self._write() as db:
+            for line_id, (before, after) in texts.items():
+                db.execute(
+                    "INSERT INTO versions (change_id, line_id, before, after)"
+                    " VALUES (?, ?, ?, ?)",
+                    (change, line_id, before, after),
+                )
+                self._set_text(db, line_id, after)
 
     @staticmethod
     def _set_text(db, line_id: int, text: str) -> None:
@@ -306,7 +380,8 @@ class Store:
             if row is None:
                 return None
             for version in db.execute(
-                "SELECT * FROM versions WHERE change_id = ?", (row["id"],)
+                f"SELECT * FROM versions WHERE change_id = ? ORDER BY id {order}",
+                (row["id"],),
             ).fetchall():
                 text = version["before"] if back else version["after"]
                 self._set_text(db, version["line_id"], text)

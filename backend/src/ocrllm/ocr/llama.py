@@ -2,10 +2,12 @@
 
 import base64
 import io
+import json
 import socket
 import subprocess
 import tempfile
 import time
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import httpx
@@ -42,6 +44,16 @@ def chat_payload(
             "json_schema": {"name": "result", "strict": True, "schema": schema},
         }
     return payload
+
+
+def read_stream(lines: Iterable[str]) -> Iterator[str]:
+    """The pieces of text in a stream of server-sent events."""
+    for line in lines:
+        if not line.startswith("data: ") or line == "data: [DONE]":
+            continue
+        choices = json.loads(line[6:]).get("choices")
+        if choices and (piece := choices[0]["delta"].get("content")):
+            yield piece
 
 
 class LlamaServer:
@@ -95,6 +107,15 @@ class LlamaServer:
         if choice["finish_reason"] == "length":
             raise RuntimeError("answer was cut off, often a sign of endless repetition")
         return choice["message"]["content"]
+
+    def write(self, prompt: str) -> Iterator[str]:
+        """Answers in plain text, piece by piece."""
+        payload = chat_payload(prompt) | {"stream": True, "max_tokens": 1200}
+        with self._client.stream(
+            "POST", "/v1/chat/completions", json=payload
+        ) as response:
+            response.raise_for_status()
+            yield from read_stream(response.iter_lines())
 
     def close(self) -> None:
         self._client.close()

@@ -1,5 +1,6 @@
 """OCR engines. Each takes an image and returns lines."""
 
+import statistics
 from dataclasses import dataclass
 
 import numpy as np
@@ -8,6 +9,7 @@ from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
 from ocrllm.ocr.align import align
+from ocrllm.ocr.ink import ink_box, ink_of
 from ocrllm.ocr.layout import reading_order
 from ocrllm.ocr.llama import LlamaServer
 from ocrllm.ocr.text import normalize
@@ -115,11 +117,49 @@ class VisionEngine:
         self._server.close()
 
 
-def place(found: list[Line], text: str, script: str, aspect: float) -> list[Line]:
+def free_places(
+    found: list[Line], ink: np.ndarray, script: str
+) -> dict[int, list[list[float]]]:
+    """Ink between two lines that belongs to neither: place -> box.
+
+    Such as a decorated heading that PP-OCR did not take for text.
+    """
+    if script == "japanese" or not found:
+        return {}
+    spans = [
+        (min(y for _, y in x.polygon), max(y for _, y in x.polygon)) for x in found
+    ]
+    usual = statistics.median(bottom - top for top, bottom in spans)
+    result = {}
+    for index in range(len(found) + 1):
+        top = spans[index - 1][1] if index else 0.0
+        bottom = spans[index][0] if index < len(found) else 1.0
+        if bottom - top < 1.2 * usual:
+            continue
+        box = ink_box(ink, top, bottom, 0.02, 0.98)
+        # Low ink is a rule or a speck, not a line of text.
+        if box and box[2][1] - box[0][1] > 0.6 * usual:
+            result[index] = box
+    return result
+
+
+def place(
+    found: list[Line],
+    text: str,
+    script: str,
+    aspect: float,
+    free: dict[int, list[list[float]]] | None = None,
+) -> list[Line]:
     """Puts accurate text into the found lines. Confidence is how well they agree."""
+    free = free or {}
+    parts, loose = align(found, text, script, aspect, free)
+    waiting = dict(loose)
     result = []
-    for line, part in zip(found, align(found, text, script, aspect), strict=True):
-        if part:
+    for index in range(len(found) + 1):
+        if index in waiting:
+            result.append(Line(waiting[index], free.get(index), 0.0))
+        if index < len(found) and parts[index]:
+            line, part = found[index], parts[index]
             agreement = Levenshtein.normalized_similarity(
                 normalize(line.text, script), normalize(part, script)
             )
@@ -140,7 +180,12 @@ class PlacedEngine:
     def read(self, image: Image.Image, script: str) -> list[Line]:
         found = self._finder.read(image, script)
         text = "\n".join(line.text for line in self._reader.read(image, script))
-        return place(found, text, script, image.width / image.height)
+        if not found:
+            # No line was found at all, so the whole page is the best place we have.
+            page = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+            return [Line(x, page, 0.0) for x in text.splitlines() if x.strip()]
+        free = free_places(found, ink_of(image), script)
+        return place(found, text, script, image.width / image.height, free)
 
     def close(self) -> None:
         self._reader.close()

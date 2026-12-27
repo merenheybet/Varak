@@ -3,9 +3,11 @@ name = "ocrllm"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+  "anthropic>=2.25,<3",
   "fastapi>=0.115",
   "huggingface-hub>=0.30",
   "httpx>=0.28",
+  "keyring>=25",
   "onnxruntime==1.32.0",
   "pillow>=11",
   "platformdirs>=4",
@@ -18,6 +20,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# The chat model on the Neural Engine. Needs macOS 27 and an Apple chip.
+neural = [
+  "litert-lm-nightly==0.22.0.dev20261223",
+  "ai-edge-litert-sdk-apple-coreai-nightly==2.6.0.dev20261224",
+]
 
 [build-system]
 requires = ["hatchling"]

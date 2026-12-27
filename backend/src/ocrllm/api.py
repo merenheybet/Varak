@@ -8,7 +8,7 @@ import shutil
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,7 +20,9 @@ from ocrllm.models import Models
 from ocrllm.ocr.images import load_page, page_aspects
 from ocrllm.paragraphs import group, joins_next
 from ocrllm.positions import word_boxes
+from ocrllm.remote import RemoteError, connect
 from ocrllm.search import find
+from ocrllm.settings import Settings
 from ocrllm.store import Conflict, Missing, Store
 from ocrllm.worker import LANGUAGES, OcrProcess, Queue
 
@@ -102,26 +104,33 @@ def _full_page(page: dict, lines: list[dict], script: str) -> dict:
         following = lines[index + 1]["text"] if index + 1 < len(lines) else ""
         vertical = line["direction"] == "vertical"
         words = word_boxes(
-            line["text"], line["original"], line["polygon"], script, vertical
+            line["text"],
+            line["original"],
+            line["polygon"],
+            script,
+            vertical,
+            line["marks"],
         )
         joins = joins_next(line["text"], following)
         result.append(line | {"words": words, "joins_next": joins})
     return page | {"lines": result, "paragraphs": group(lines)}
 
 
-def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
-    """read and models can replace the real OCR and language models, for tests."""
+def create_app(data: Path, token: str, read=None, models=None, keys=None) -> FastAPI:
+    """read, models and keys can replace OCR, language models and keychain, for tests."""
     files, cache = data / "files", data / "cache"
     files.mkdir(parents=True, exist_ok=True)
     store = Store(data / "ocrllm.db")
     events = Events()
     process = None if read else OcrProcess()
     # Only one large model is loaded at a time: OCR and chat make room for each other.
-    models = models or Models(make_room=process.close_large if process else lambda: None)
+    settings = Settings(data / "settings.json", keys)
+    make_room = process.close_large if process else lambda: None
+    models = models or Models(settings, make_room)
     queue = Queue(
-        store, read or process.read, files, events.send, make_way=models.make_way
+        store, read or process.read, files, events.send, make_way=models.make_way, remote=settings.private
     )
-    assistant = Assistant(store, models.think, models.look, files, events.send)
+    assistant = Assistant(store, models.helper, files, events.send)
 
     @asynccontextmanager
     async def lifespan(_):
@@ -180,7 +189,11 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
         file: UploadFile,
         language: Annotated[schemas.Language, Form()],
         handwritten: Annotated[bool, Form()] = False,
+        prepare: Annotated[bool, Form()] = False,
+        reader: Annotated[schemas.Helper, Form()] = "local",
     ):
+        if reader != "local" and not settings.public()[reader]["ready"]:
+            raise HTTPException(422, "Please set up this helper in the settings first")
         name = Path(file.filename or "document").name
         suffix = Path(name).suffix.lower()
         if suffix not in FILE_TYPES:
@@ -195,7 +208,9 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
             locked = "password" in str(problem).lower()
             reason = "is protected by a password" if locked else "is damaged"
             raise HTTPException(422, f"This file {reason}") from problem
-        key = store.add_document(name, stored.name, language, handwritten, pages)
+        key = store.add_document(
+            name, stored.name, language, handwritten, pages, prepare, reader
+        )
         events.send({"type": "document", "document": key})
         queue.wake()
         return store.document(key)
@@ -203,6 +218,19 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
     @api.get("/documents/{document}", response_model=schemas.Document)
     def get_document(document: str):
         return store.document(document)
+
+    @api.patch("/documents/{document}", response_model=schemas.Document)
+    def change_document(document: str, change: schemas.DocumentChange):
+        store.set_prepare(document, change.prepare)
+        events.send({"type": "document", "document": document})
+        return store.document(document)
+
+    @api.post("/documents/{document}/ocr", status_code=202)
+    def read_all_again(document: str):
+        """Reads every page again. Lines the user has edited are kept."""
+        store.queue(document)
+        events.send({"type": "document", "document": document})
+        queue.wake()
 
     @api.delete("/documents/{document}", status_code=204)
     def delete_document(document: str):
@@ -240,10 +268,15 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
         )
 
     @api.post("/documents/{document}/pages/{number}/ocr", status_code=202)
-    def read_page_again(document: str, number: int):
+    def read_page_again(
+        document: str, number: int, choice: schemas.ReadAgain | None = None
+    ):
         """Reads the page again. Lines the user has edited are kept."""
         store.page(document, number)
-        store.queue(document, number)
+        reader = choice.reader if choice else None
+        if reader in ("server", "claude") and not settings.public()[reader]["ready"]:
+            raise HTTPException(422, "Please set up this helper in the settings first")
+        store.queue(document, number, reader)
         events.send(
             {"type": "page", "document": document, "number": number, "status": "queued"}
         )
@@ -316,7 +349,8 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
             places, request.replacement, lambda line: store.line(line)["text"]
         )
         label = f"Replace with “{request.replacement}”"
-        change = store.change(document, texts, "user", label)
+        later = (request.later, request.replacement) if request.later else None
+        change = store.change(document, texts, "user", label, later)
         events.send({"type": "document", "document": document})
         return {"change": change, "lines": len(texts) if change else 0}
 
@@ -350,7 +384,12 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
         """The answer arrives as another message. An event tells when."""
         anchor = request.anchor.model_dump() if request.anchor else None
         return assistant.ask(
-            document, request.text.strip(), request.page, anchor, request.auto_apply
+            document,
+            request.text.strip(),
+            request.page,
+            anchor,
+            request.auto_apply,
+            request.helper,
         )
 
     @api.delete("/documents/{document}/messages", status_code=204)
@@ -360,7 +399,7 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
 
     @api.post("/messages/{message}/apply", response_model=schemas.Message)
     def apply_message(message: int, chosen: schemas.Chosen):
-        return assistant.apply(message, chosen.matches)
+        return assistant.apply(message, chosen.matches, chosen.later)
 
     @api.post("/messages/{message}/reject", response_model=schemas.Message)
     def reject_message(message: int):
@@ -370,6 +409,46 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
     def prepare_assistant():
         """Loads the chat model, so that the first answer comes quickly."""
         threading.Thread(target=models.prepare, daemon=True).start()
+
+    @api.get("/assistant", response_model=schemas.AssistantState)
+    def get_assistant():
+        return models.state()
+
+    # Helpers outside this computer
+
+    @api.get("/settings", response_model=schemas.Settings)
+    def get_settings():
+        return settings.public()
+
+    def _save(name: str, change) -> dict:
+        values = change.model_dump()
+        key = values.pop("key")
+        try:
+            settings.update(name, values, key)
+        except ValueError as problem:
+            raise HTTPException(422, str(problem)) from problem
+        return settings.public()
+
+    @api.put("/settings/server", response_model=schemas.Settings)
+    def set_server(change: schemas.ServerChange):
+        return _save("server", change)
+
+    @api.put("/settings/claude", response_model=schemas.Settings)
+    def set_claude(change: schemas.ClaudeChange):
+        return _save("claude", change)
+
+    @api.post("/settings/{name}/test", response_model=schemas.TestResult)
+    def test_settings(name: Literal["server", "claude"]):
+        """Tries to connect. Sends no document content."""
+        try:
+            helper = connect(settings.private(name))
+            try:
+                found = helper.models()
+            finally:
+                helper.close()
+        except RemoteError as problem:
+            return {"ok": False, "message": str(problem)}
+        return {"ok": True, "message": "Connected", "models": found}
 
     @api.get(
         "/events",

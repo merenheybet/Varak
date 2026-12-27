@@ -6,6 +6,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocrllm.search import find
+
 LANGUAGES = {
     "en": "latin",
     "de": "latin",
@@ -32,6 +34,8 @@ class Task:
     number: int
     language: str
     engine: str
+    # How to connect to a helper outside this computer, if one reads this page.
+    remote: dict | None = None
 
 
 def _direction(polygon: list, script: str, aspect: float) -> str:
@@ -42,37 +46,59 @@ def _direction(polygon: list, script: str, aspect: float) -> str:
     return "vertical" if script == "japanese" and tall else "ltr"
 
 
+def _build(task: Task):
+    from ocrllm.ocr.engines import ENGINES, PaddleEngine, PlacedEngine
+    from ocrllm.remote import RemoteReader
+
+    if not task.remote:
+        return ENGINES[task.engine]()
+    better = LANGUAGES[task.language] in ("latin", "japanese")
+    return PlacedEngine(RemoteReader(task.remote), PaddleEngine(6 if better else 5))
+
+
 def _serve(pipe) -> None:
-    from ocrllm.ocr.engines import ENGINES
     from ocrllm.ocr.images import load_page
+    from ocrllm.ocr.ink import ink_of, letter_scale, word_marks
+    from ocrllm.remote import RemoteError
 
     name, engine = None, None
     try:
         while True:
             task = pipe.recv()
             try:
-                if task.engine != name:
+                wanted = (task.engine, task.remote, task.remote and task.language)
+                if wanted != name:
                     if engine:
                         engine.close()
                     name, engine = None, None
-                    engine = ENGINES[task.engine]()
-                    name = task.engine
+                    engine = _build(task)
+                    name = wanted
                 script = LANGUAGES[task.language]
                 image = load_page(task.file, task.number)
                 aspect = image.width / image.height
-                lines = [
-                    {
-                        "text": line.text,
-                        "polygon": line.polygon,
-                        "confidence": line.confidence,
-                        "direction": _direction(line.polygon, script, aspect),
-                    }
-                    for line in engine.read(image, script)
-                    if line.text.strip()
-                ]
+                found = [x for x in engine.read(image, script) if x.text.strip()]
+                ink, scale = ink_of(image), letter_scale(found, aspect)
+                lines = []
+                for line in found:
+                    direction = _direction(line.polygon, script, aspect)
+                    vertical = direction == "vertical"
+                    marks = word_marks(
+                        ink, line.polygon, line.text, script, vertical, scale
+                    )
+                    lines.append(
+                        {
+                            "text": line.text,
+                            "polygon": line.polygon,
+                            "confidence": line.confidence,
+                            "direction": direction,
+                            "marks": marks,
+                        }
+                    )
                 pipe.send(("lines", lines))
             except Exception as problem:
-                pipe.send(("error", f"{type(problem).__name__}: {problem}"[:500]))
+                known = isinstance(problem, RemoteError)
+                text = str(problem) if known else f"{type(problem).__name__}: {problem}"
+                pipe.send(("error", text[:500]))
     except (EOFError, KeyboardInterrupt):
         pass
     finally:
@@ -146,13 +172,17 @@ class OcrProcess:
 class Queue:
     """Reads one page at a time and reports every step."""
 
-    def __init__(self, store, read, files: Path, report, make_way=lambda engine: None):
-        """make_way is called with the engine's name before each page."""
+    def __init__(self, store, read, files: Path, report, make_way=lambda engine: None, remote=None):
+        """make_way is called with the engine's name before each page.
+
+        remote gives the connection to a helper outside this computer by its name.
+        """
         self._store = store
         self._read = read
         self._files = files
         self._report = report
         self._make_way = make_way
+        self._remote = remote
         self._wake = threading.Event()
         self._stopping = False
         self.paused = False
@@ -178,31 +208,53 @@ class Queue:
                 continue
             self.read_page(page)
 
+    def _apply_rules(self, page: dict) -> None:
+        """Makes the changes that were asked for before this page had been read."""
+        for rule in self._store.rules(page["document_id"]):
+            texts = {}
+            for line in self._store.lines(page["id"]):
+                new = line["text"]
+                for match in reversed(find(new, rule["find"])):
+                    if match.exact and not line["edited"]:
+                        new = new[: match.start] + rule["replacement"] + new[match.end :]
+                if new != line["text"]:
+                    texts[line["id"]] = (line["text"], new)
+            if texts:
+                self._store.extend_change(rule["change_id"], texts)
+
     def read_page(self, page: dict) -> None:
-        def report(status: str) -> None:
+        def report(status: str, seconds: float | None = None) -> None:
             self._report(
                 {
                     "type": "page",
                     "document": page["document_id"],
                     "number": page["number"],
                     "status": status,
+                    "seconds": seconds,
                 }
             )
 
         engine = choose_engine(page["language"], bool(page["handwritten"]))
+        if page["helper"] != "local":
+            engine = page["helper"]
         self._store.set_status(page["id"], "running", engine=engine)
         report("running")
         start = time.perf_counter()
         try:
             self._make_way(engine)
             task = Task(
-                self._files / page["file"], page["number"], page["language"], engine
+                self._files / page["file"],
+                page["number"],
+                page["language"],
+                engine,
+                self._remote(engine) if page["helper"] != "local" else None,
             )
             lines = self._read(task)
             self._store.replace_lines(page["id"], lines)
+            self._apply_rules(page)
             seconds = time.perf_counter() - start
             self._store.set_status(page["id"], "done", seconds=seconds)
-            report("done")
+            report("done", seconds)
         except Exception as problem:
             # The document may have been deleted while it was being read.
             self._store.set_status(page["id"], "failed", error=str(problem))

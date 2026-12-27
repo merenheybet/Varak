@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Language = Literal["en", "de", "tr", "el", "ar", "ja"]
+Helper = Literal["local", "server", "claude"]
 Status = Literal["queued", "running", "done", "failed", "cancelled"]
 Point = tuple[float, float]
 
@@ -23,6 +24,8 @@ class Document(BaseModel):
     name: str
     language: Language
     handwritten: bool
+    prepare: bool = Field(description="Show progress until every page is read")
+    reader: Helper = Field(description="Who reads the pages")
     created: float
     pages: list[PageInfo]
 
@@ -81,6 +84,9 @@ class Place(BaseModel):
 class Replace(BaseModel):
     replacement: str = Field(max_length=500)
     places: list[Place] = Field(min_length=1, max_length=20_000)
+    later: str | None = Field(
+        default=None, description="Also replace this on pages that are read later"
+    )
 
 
 class Changed(BaseModel):
@@ -115,10 +121,14 @@ class Ask(BaseModel):
     page: int = Field(description="The page the user is looking at")
     anchor: Anchor | None = None
     auto_apply: bool = False
+    helper: Helper = "local"
 
 
 class Proposal(BaseModel):
     replacement: str | None = Field(description="Null if this only shows matches")
+    later: str | None = Field(
+        default=None, description="Can also be replaced on pages that are read later"
+    )
     matches: list[Match]
 
 
@@ -139,6 +149,57 @@ class Message(BaseModel):
 
 class Chosen(BaseModel):
     matches: list[int] = Field(min_length=1, description="Positions in the proposal")
+    later: bool = False
+
+
+class DocumentChange(BaseModel):
+    prepare: bool
+
+
+class ReadAgain(BaseModel):
+    reader: Helper | None = None
+
+
+class AssistantState(BaseModel):
+    always_on: bool = Field(description="Can stay loaded without slowing things down")
+    ready: bool
+
+
+class ServerSettings(BaseModel):
+    url: str
+    model: str
+    has_key: bool
+    ready: bool
+
+
+class ClaudeSettings(BaseModel):
+    model: str
+    has_key: bool
+    ready: bool
+
+
+class Settings(BaseModel):
+    """Helpers outside this computer. Keys are never returned."""
+
+    server: ServerSettings
+    claude: ClaudeSettings
+
+
+class ServerChange(BaseModel):
+    url: str = Field(max_length=300)
+    model: str = Field(default="", max_length=200)
+    key: str | None = Field(default=None, description="Null keeps the saved key")
+
+
+class ClaudeChange(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+    key: str | None = Field(default=None, description="Null keeps the saved key")
+
+
+class TestResult(BaseModel):
+    ok: bool
+    message: str
+    models: list[str] = []
 
 
 class QueueState(BaseModel):
@@ -153,7 +214,10 @@ class Viewed(BaseModel):
 class Event(BaseModel):
     """One message on the event stream."""
 
-    type: Literal["page", "document", "queue", "message"]
+    type: Literal["page", "document", "queue", "message", "writing"]
     document: str | None = None
     number: int | None = None
     status: Status | None = None
+    seconds: float | None = None
+    message: int | None = None
+    text: str | None = Field(default=None, description="The answer written so far")

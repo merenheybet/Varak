@@ -1,6 +1,6 @@
 import json
 
-from ocrllm.assistant import decide, phrases, schema_for
+from ocrllm.assistant import choose_pages, decide, phrases, schema_for
 
 
 def actions(schema):
@@ -39,3 +39,16 @@ def test_a_word_is_never_replaced_by_itself():
     assert (plan["find"], plan["replace"]) == ("oksın", "oksin")
     choices = asked[1]["properties"]["replace"]["enum"]
     assert "oksın" not in choices and "oksin" in choices
+
+
+def test_pages_for_an_answer_fit_the_space():
+    pages = {n: f"page {n} " + "word " * 100 for n in range(1, 101)}
+    pages[70] += "Damascus " * 5
+    chosen = choose_pages(pages, "Where is Damascus mentioned?", 40, 3000)
+    assert {40, 1, 70} <= set(chosen)
+    assert sum(len(pages[n]) for n in chosen) <= 3000
+    assert choose_pages({}, "x", 1) == []
+
+
+def test_long_page_in_view_is_still_shown():
+    assert choose_pages({1: "x" * 5000}, "y", 1, 1000) == [1]

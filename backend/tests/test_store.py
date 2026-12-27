@@ -87,3 +87,34 @@ def test_deleting_a_document_removes_everything(store, document):
     assert store.document_lines(document) == []
     with pytest.raises(Missing):
         store.document(document)
+
+
+def test_database_of_an_older_version_is_upgraded(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript("""
+        CREATE TABLE documents (id TEXT PRIMARY KEY, name TEXT NOT NULL,
+          file TEXT NOT NULL, language TEXT NOT NULL, handwritten INTEGER NOT NULL,
+          created REAL NOT NULL);
+        CREATE TABLE pages (id INTEGER PRIMARY KEY, document_id TEXT NOT NULL,
+          number INTEGER NOT NULL, aspect REAL NOT NULL,
+          status TEXT NOT NULL DEFAULT 'queued', error TEXT, engine TEXT, seconds REAL);
+        CREATE TABLE lines (id INTEGER PRIMARY KEY, page_id INTEGER NOT NULL,
+          place REAL NOT NULL, polygon TEXT NOT NULL, direction TEXT NOT NULL,
+          original TEXT NOT NULL, text TEXT NOT NULL, confidence REAL,
+          edited INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO documents VALUES ('a', 'a.pdf', 'f', 'en', 0, 1);
+        INSERT INTO pages VALUES (1, 'a', 1, 0.7, 'done', NULL, 'ppocr5', 1);
+        INSERT INTO lines VALUES (1, 1, 0, '[[0,0],[1,0],[1,1],[0,1]]', 'ltr',
+          'my text', 'my text', 0.9, 0);
+    """)
+    old.commit()
+    old.close()
+    for _ in range(2):
+        store = Store(path)
+        assert store.document("a")["reader"] == "local"
+        assert store.lines(1)[0]["text"] == "my text"
+        assert store.lines(1)[0]["marks"] is None
+        store.close()

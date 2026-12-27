@@ -13,8 +13,11 @@ LOW = [[x, y + 0.2] for x, y in BOX]
 HEADERS = {"Authorization": "Bearer secret"}
 
 
+BROKEN = {2}
+
+
 def fake_read(task):
-    if task.number == 2:
+    if task.number in BROKEN:
         raise RuntimeError("cannot read this page")
     texts = ["Callough and Callough", "in Calloughs para-"]
     return [
@@ -24,20 +27,34 @@ def fake_read(task):
 
 
 class FakeModels:
-    """Answers with whatever a test puts into plan."""
+    """Answers with whatever a test puts into plan and answer."""
+
+    constrained = True
 
     def __init__(self):
         self.plan = {}
+        self.answer = "Hello."
         self.prompts = []
+        self.helpers = []
 
-    def think(self, prompt, schema):
+    def helper(self, name):
+        self.helpers.append(name)
+        return self
+
+    def ask(self, prompt, image=None, schema=None):
         self.prompts.append(prompt)
+        if image is not None:
+            return json.dumps({"text": "Gallough and Callough"})
         if isinstance(self.plan, Exception):
             raise self.plan
-        return json.dumps({"find": "", "replace": "", "answer": ""} | self.plan)
+        return json.dumps(self.plan)
 
-    def look(self, file, number, line):
-        return "Gallough and Callough"
+    def write(self, prompt):
+        self.prompts.append(prompt)
+        yield from self.answer
+
+    def state(self):
+        return {"always_on": True, "ready": True}
 
     def prepare(self):
         pass
@@ -48,6 +65,14 @@ class FakeModels:
         pass
 
 
+class Keys(dict):
+    def set(self, name, key):
+        self[name] = key
+
+    def delete(self, name):
+        self.pop(name, None)
+
+
 @pytest.fixture
 def models():
     return FakeModels()
@@ -55,7 +80,7 @@ def models():
 
 @pytest.fixture
 def client(tmp_path, models):
-    app = create_app(tmp_path, "secret", read=fake_read, models=models)
+    app = create_app(tmp_path, "secret", read=fake_read, models=models, keys=Keys())
     with TestClient(app, base_url="http://127.0.0.1", headers=HEADERS) as client:
         yield client
 
@@ -222,7 +247,7 @@ def test_chat_previews_first_and_applies_only_what_was_chosen(client, document, 
 def test_auto_apply_leaves_uncertain_matches_alone(client, document, models):
     models.plan = REPLACE
     answer = ask(client, document, "replace it", auto_apply=True)
-    assert answer["state"] == "applied" and "1 uncertain" in answer["text"]
+    assert answer["state"] == "applied" and "1 place stayed" in answer["text"]
     assert page_texts(client, document) == ["Gal and Gal", "in Calloughs para-"]
 
 
@@ -249,12 +274,12 @@ def test_fix_selection_reads_the_scan(client, document, models):
 
 def test_other_answers(client, document, models):
     models.plan = {"action": "fix_selection"}
-    assert "select" in ask(client, document, "fix this")["text"]
+    assert ask(client, document, "fix this")["text"] == "Hello."
     models.plan = REPLACE | {"find": "Nobody"}
     assert "found no" in ask(client, document, "x")["text"]
     models.plan = {"action": "find", "find": "para"}
     assert ask(client, document, "x")["state"] == "found"
-    models.plan = {"action": "answer", "answer": "Hello."}
+    models.plan = {"action": "answer"}
     assert ask(client, document, "hi")["text"] == "Hello."
     models.plan = RuntimeError("model crashed")
     assert ask(client, document, "x")["state"] == "failed"
@@ -279,3 +304,80 @@ def test_desktop_window_may_ask_without_token(client):
     assert "access-control-allow-origin" not in other.headers
     answer = client.get(url, headers={"Origin": "tauri://localhost"})
     assert answer.status_code == 200
+
+
+def test_answers_get_the_pages_and_the_progress(client, document, models):
+    models.plan = {"action": "answer"}
+    models.answer = "**Two** names (page 1)."
+    assert ask(client, document, "which names?")["text"] == models.answer
+    prompt = models.prompts[-1]
+    assert "<page number=1>" in prompt and "Callough and Callough" in prompt
+    assert "2 pages, 1 are read" in prompt
+
+
+def test_helper_is_chosen_per_question(client, document, models):
+    models.plan = {"action": "answer"}
+    ask(client, document, "hi", helper="claude")
+    assert models.helpers[-1] == "claude"
+
+
+def test_change_also_reaches_pages_read_later(client, document, models):
+    # Page 2 failed the first time, so it is read after the change.
+    models.plan = REPLACE
+    answer = ask(client, document, "replace it")
+    assert answer["proposal"]["later"] == "Callough"
+    assert "1 of 2 pages" in answer["text"]
+    url = f"/api/v1/messages/{answer['id']}/apply"
+    client.post(url, json={"matches": [0, 1], "later": True})
+    BROKEN.clear()
+    try:
+        client.post(f"{document}/pages/2/ocr")
+        for _ in range(100):
+            page = client.get(f"{document}/pages/2").json()
+            if page["status"] == "done":
+                break
+            time.sleep(0.02)
+        assert page["lines"][0]["text"] == "Gal and Gal"
+        # One undo takes back both the change and what came later.
+        client.post(f"{document}/undo")
+        page = client.get(f"{document}/pages/2").json()
+        assert page["lines"][0]["text"] == "Callough and Callough"
+        assert page_texts(client, document)[0] == "Callough and Callough"
+    finally:
+        BROKEN.add(2)
+
+
+def test_prepare_is_remembered_until_the_user_opens_the_document(client):
+    answer = client.post(
+        "/api/v1/documents",
+        files={"file": ("a.pdf", picture())},
+        data={"language": "en", "prepare": "true"},
+    ).json()
+    assert answer["prepare"] and answer["reader"] == "local"
+    url = f"/api/v1/documents/{answer['id']}"
+    assert not client.patch(url, json={"prepare": False}).json()["prepare"]
+
+
+def test_settings_never_show_the_key(client):
+    url = "/api/v1/settings"
+    assert not client.get(url).json()["claude"]["ready"]
+    body = {"model": "claude-opus-5-6", "key": "sk-secret"}
+    saved = client.put(f"{url}/claude", json=body)
+    assert saved.json()["claude"]["ready"] and "sk-secret" not in saved.text
+    client.put(f"{url}/claude", json=body | {"key": None})
+    assert client.get(url).json()["claude"]["has_key"]
+    client.put(f"{url}/claude", json=body | {"key": ""})
+    assert not client.get(url).json()["claude"]["has_key"]
+    server = client.put(f"{url}/server", json={"url": "192.168.0.12:8080/v1/"}).json()
+    assert server["server"]["url"] == "http://192.168.0.12:8080"
+    bad = client.put(f"{url}/server", json={"url": "ftp://x"})
+    assert bad.status_code == 422
+
+
+def test_helpers_must_be_set_up_first(client):
+    answer = client.post(
+        "/api/v1/documents",
+        files={"file": ("a.pdf", picture())},
+        data={"language": "en", "reader": "claude"},
+    )
+    assert answer.status_code == 422
