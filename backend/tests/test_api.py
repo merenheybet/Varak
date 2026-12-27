@@ -44,6 +44,9 @@ class FakeModels:
 
     close = prepare
 
+    def make_way(self, engine):
+        pass
+
 
 @pytest.fixture
 def models():

@@ -90,6 +90,12 @@ class OcrProcess:
         self._process = None
         self._pipe = None
         self._timer: threading.Timer | None = None
+        self._engine = ""
+
+    def close_large(self) -> None:
+        """Ends the process if it holds a large model."""
+        if self._engine == "qwen-placed":
+            self.close()
 
     def read(self, task: Task) -> list[dict]:
         with self._lock:
@@ -98,6 +104,7 @@ class OcrProcess:
             if self._process is None or not self._process.is_alive():
                 self._start()
             try:
+                self._engine = task.engine
                 self._pipe.send(task)
                 kind, value = self._pipe.recv()
             except (EOFError, OSError) as problem:
@@ -127,6 +134,7 @@ class OcrProcess:
                 self._process.terminate()
                 self._process.join(5)
         self._process = self._pipe = None
+        self._engine = ""
 
     def close(self) -> None:
         with self._lock:
@@ -138,13 +146,13 @@ class OcrProcess:
 class Queue:
     """Reads one page at a time and reports every step."""
 
-    def __init__(self, store, read, files: Path, report, before_large=lambda: None):
-        """before_large is called before a large model is loaded for OCR."""
+    def __init__(self, store, read, files: Path, report, make_way=lambda engine: None):
+        """make_way is called with the engine's name before each page."""
         self._store = store
         self._read = read
         self._files = files
         self._report = report
-        self._before_large = before_large
+        self._make_way = make_way
         self._wake = threading.Event()
         self._stopping = False
         self.paused = False
@@ -186,8 +194,7 @@ class Queue:
         report("running")
         start = time.perf_counter()
         try:
-            if engine == "qwen-placed":
-                self._before_large()
+            self._make_way(engine)
             task = Task(
                 self._files / page["file"], page["number"], page["language"], engine
             )

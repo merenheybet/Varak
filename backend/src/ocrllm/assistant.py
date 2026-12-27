@@ -380,6 +380,12 @@ class Loaded:
             else:
                 self.close()
 
+    def close_if_quiet(self, seconds: float) -> None:
+        """Frees the memory unless the model was used very recently."""
+        with self._lock:
+            if time.monotonic() - self._used > seconds:
+                self.close()
+
     def close(self) -> None:
         with self._lock:
             if self._timer:

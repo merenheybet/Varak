@@ -12,6 +12,8 @@ from ocrllm.ocr.models import MODELS
 # 43 for the 2B and 39 for the 0.8B model.
 MODEL = "qwen-vision"
 IDLE_SECONDS = 300
+# OCR with a smaller model takes the memory if the chat has been quiet for this long.
+QUIET_SECONDS = 45
 
 LINE_SCHEMA = {
     "type": "object",
@@ -55,6 +57,13 @@ class Models:
             lambda model: model.ask(prompt, picture, schema=LINE_SCHEMA)
         )
         return json.loads(answer)["text"]
+
+    def make_way(self, engine: str) -> None:
+        """Called before OCR reads a page. Two large models never run together."""
+        if engine == "qwen-placed":
+            self._model.close()
+        elif engine == "nuqta-placed":
+            self._model.close_if_quiet(QUIET_SECONDS)
 
     def close(self) -> None:
         self._model.close()

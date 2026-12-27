@@ -98,7 +98,7 @@
   style:min-height={page ? null : `${height}px`}
   {@attach near((now) => (visible = now))}
 >
-  <h2>Page {info.number}</h2>
+  <h2 class={{ full: editor.view === "full" }}>Page {info.number}</h2>
   {#if info.status !== "done"}
     <p class="status">
       {info.status === "failed"
@@ -194,6 +194,10 @@
     color: var(--muted);
   }
 
+  .full {
+    margin-left: 32px;
+  }
+
   .status {
     margin: 12px 24px 12px 52px;
     color: var(--muted);
@@ -213,7 +217,7 @@
     text-align: right;
     color: var(--muted);
     font-size: 12px;
-    line-height: 27px;
+    line-height: 24px;
     user-select: none;
     border-right: 2px solid transparent;
     padding-right: 6px;
@@ -225,10 +229,10 @@
 
   .text,
   textarea {
-    font-size: 16px;
-    line-height: 27px;
+    font-size: 14.5px;
+    line-height: 24px;
     padding: 0 16px 0 4px;
-    min-height: 27px;
+    min-height: 24px;
   }
 
   .text {

@@ -25,5 +25,7 @@ def test_model_loads_once_and_unloads_when_quiet():
     assert made[0].closed
     loaded.use(lambda m: None)
     assert len(made) == 2
-    loaded.close()
+    loaded.close_if_quiet(60)
+    assert not made[1].closed
+    loaded.close_if_quiet(0)
     assert made[1].closed
