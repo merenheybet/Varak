@@ -135,6 +135,9 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
 
     @asynccontextmanager
     async def lifespan(_):
+        # Documents that were read by an earlier version of the app.
+        for document in store.documents():
+            store.settle_page_numbers(document["id"])
         queue.start()
         assistant.start()
         yield
@@ -298,6 +301,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     @api.put("/queue", response_model=schemas.QueueState)
     def set_queue(state: schemas.QueueState):
         queue.paused = state.paused
+        store.remember("paused", "yes" if state.paused else "no")
         queue.wake()
         events.send({"type": "queue"})
         return state

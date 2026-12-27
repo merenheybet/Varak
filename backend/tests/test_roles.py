@@ -1,4 +1,4 @@
-from ocrllm.roles import mark, printed_number
+from ocrllm.roles import mark, offset, printed_number
 
 
 def row(text, top, left=0.1, right=0.9):
@@ -42,3 +42,9 @@ def test_number_beside_a_running_title():
     for left, right in ((0.1, 0.12), (0.88, 0.9)):
         title = row("BEGINNER'S GREEK BOOK", 0.05, 0.3, 0.7)
         assert roles([row("6", 0.05, left, right), title, *BODY])[0] == "page_number"
+
+
+def test_offset_needs_agreement():
+    assert offset({1: 5, 2: 6, 3: 7, 4: 99}) == 4
+    assert offset({1: 5, 2: 6}) is None
+    assert offset({1: 5, 2: 9, 3: 1, 4: 40}) is None

@@ -1,6 +1,7 @@
 """Tells printed page numbers from the text of a page."""
 
 import re
+from collections import Counter
 
 # One number, possibly with the usual decoration: - 5 -, [5], (٥), 5.
 _NUMBER = re.compile(r"[\s\-–—·.•*\[(]*(\d{1,4})[\s\-–—·.•*\])]*")
@@ -61,3 +62,30 @@ def mark(lines: list[dict]) -> list[dict]:
         # A page has one number. The top one is seen first.
         break
     return lines
+
+
+def offset(numbers: dict[int, int]) -> int | None:
+    """How far printed numbers are ahead of the pages of the file, if that is clear.
+
+    numbers maps the page in the file to the number printed on it.
+    """
+    if len(numbers) < 3:
+        return None
+    found, count = Counter(n - page for page, n in numbers.items()).most_common(1)[0]
+    return found if count >= 3 and count > 0.6 * len(numbers) else None
+
+
+def stuck_number(lines: list[dict], expected: int) -> bool:
+    """True if the page number was read as the first word of the first line."""
+    if len(lines) < _FEWEST_LINES or any(x["role"] == "page_number" for x in lines):
+        return False
+    first = lines[0]
+    words = first["text"].split()
+    return (
+        not first["edited"]
+        and not lines[1]["edited"]
+        and len(words) > 1
+        and words[0].isdigit()
+        and int(words[0]) == expected
+        and min(y for _, y in first["polygon"]) < 0.2
+    )

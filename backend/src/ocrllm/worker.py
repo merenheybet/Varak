@@ -185,7 +185,7 @@ class Queue:
         self._remote = remote
         self._wake = threading.Event()
         self._stopping = False
-        self.paused = False
+        self.paused = store.remembered("paused") == "yes"
         self.viewed: tuple[str, int] | None = None
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -251,6 +251,7 @@ class Queue:
             )
             lines = self._read(task)
             self._store.replace_lines(page["id"], lines)
+            self._store.settle_page_numbers(page["document_id"])
             self._apply_rules(page)
             seconds = time.perf_counter() - start
             self._store.set_status(page["id"], "done", seconds=seconds)

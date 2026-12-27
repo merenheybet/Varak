@@ -383,3 +383,13 @@ def test_helpers_must_be_set_up_first(client):
         data={"language": "en", "reader": "cloud"},
     )
     assert answer.status_code == 422
+
+
+def test_pause_survives_a_restart(tmp_path):
+    for expected in (False, True):
+        app = create_app(
+            tmp_path, "secret", read=fake_read, models=FakeModels(), keys=Keys()
+        )
+        with TestClient(app, base_url="http://127.0.0.1", headers=HEADERS) as client:
+            assert client.get("/api/v1/queue").json()["paused"] == expected
+            client.put("/api/v1/queue", json={"paused": True})

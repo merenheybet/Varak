@@ -638,6 +638,11 @@ export interface components {
             /** Edited */
             edited: boolean;
             /**
+             * Role
+             * @enum {string}
+             */
+            role: "text" | "page_number";
+            /**
              * Joins Next
              * @description Ends with a hyphen that splits a word
              */

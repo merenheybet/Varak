@@ -120,3 +120,32 @@ def test_database_of_an_older_version_is_upgraded(tmp_path):
         assert store.lines(1)[0]["text"] == "my text"
         assert store.lines(1)[0]["marks"] is None
         store.close()
+
+
+def test_page_number_stuck_to_the_text_is_separated(store):
+    key = store.add_document("b.pdf", "b.pdf", "ar", False, [0.7] * 5)
+
+    def read(number, texts, narrow=False):
+        rows = []
+        for n, text in enumerate(texts):
+            right = 0.15 if n == 0 and narrow else 0.9
+            top = 0.05 + n / 20
+            box = [[0.1, top], [right, top], [right, top + 0.02], [0.1, top + 0.02]]
+            rows.append(line(text, box) | {"marks": [[0, 0.1], [0.2, 1]]})
+        store.replace_lines(store.page(key, number)["id"], rows)
+
+    body = ["one two", "three four", "five six", "seven eight"]
+    for number in (1, 2, 3):
+        read(number, [str(number + 10), *body])
+    read(4, ["14 one", *body[1:]])
+    read(5, ["15 one", *body], narrow=True)
+    assert store.settle_page_numbers(key) == 2
+    assert store.settle_page_numbers(key) == 0
+    page4 = store.lines(store.page(key, 4)["id"])
+    assert [(x["text"], x["role"]) for x in page4[:2]] == [
+        ("14", "page_number"),
+        ("one", "text"),
+    ]
+    assert page4[1]["marks"] == [[0.2, 1]]
+    page5 = store.lines(store.page(key, 5)["id"])
+    assert [x["text"] for x in page5[:2]] == ["15", "one one two"]

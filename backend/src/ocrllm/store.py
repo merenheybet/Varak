@@ -9,7 +9,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from ocrllm.roles import mark
+from ocrllm.roles import mark, offset, printed_number, stuck_number
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS versions (
   line_id INTEGER NOT NULL REFERENCES lines ON DELETE CASCADE,
   before TEXT NOT NULL, after TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS state (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rules (
   id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
   change_id INTEGER NOT NULL REFERENCES changes ON DELETE CASCADE,
@@ -175,6 +176,16 @@ class Store:
             "SELECT * FROM pages WHERE document_id = ? AND number = ?", document, number
         )
 
+    # What the app remembers between two starts
+
+    def remembered(self, name: str) -> str | None:
+        rows = self._all("SELECT value FROM state WHERE name = ?", name)
+        return rows[0]["value"] if rows else None
+
+    def remember(self, name: str, value: str) -> None:
+        with self._write() as db:
+            db.execute("INSERT OR REPLACE INTO state VALUES (?, ?)", (name, value))
+
     # Queue
 
     def next_page(self, viewed: tuple[str, int] | None) -> dict | None:
@@ -296,6 +307,73 @@ class Store:
                         json.dumps(line.get("marks")),
                     ),
                 )
+
+    def settle_page_numbers(self, document: str) -> int:
+        """Separates printed page numbers that were read as part of the text.
+
+        The other pages of the document tell which number to expect and where it
+        stands. Returns how many pages were changed.
+        """
+        pages: dict[int, list[dict]] = {}
+        for line in self.document_lines(document):
+            pages.setdefault(line["page"], []).append(line)
+        numbers, places = {}, []
+        for page, lines in pages.items():
+            for line in lines:
+                if line["role"] == "page_number":
+                    numbers[page] = printed_number(line["original"])
+                    places.append(line["polygon"])
+        ahead = offset(numbers)
+        if ahead is None:
+            return 0
+        usual = sorted(places, key=lambda p: p[0][1])[len(places) // 2]
+        changed = 0
+        for page, lines in pages.items():
+            if not stuck_number(lines, page + ahead):
+                continue
+            first, second = lines[:2]
+            number, rest = first["text"].split(maxsplit=1)
+            xs = [x for x, _ in first["polygon"]]
+            narrow = max(xs) - min(xs) < 0.15
+            # Just above the text, if the usual place would overlap it.
+            top = min(y for _, y in first["polygon"])
+            lift = max(0.0, max(y for _, y in usual) - top)
+            box = [[x, max(0.0, y - lift)] for x, y in usual]
+            with self._write() as db:
+                if narrow:
+                    # The box is that of the number. The words belong to the next line.
+                    db.execute(
+                        "UPDATE lines SET original = ?1, text = ?1, marks = NULL"
+                        " WHERE id = ?2",
+                        (number, first["id"]),
+                    )
+                    text = f"{rest} {second['text']}"
+                    db.execute(
+                        "UPDATE lines SET original = ?1, text = ?1, marks = NULL"
+                        " WHERE id = ?2",
+                        (text, second["id"]),
+                    )
+                else:
+                    marks = first["marks"][1:] if first["marks"] else None
+                    db.execute(
+                        "UPDATE lines SET original = ?1, text = ?1, marks = ?2"
+                        " WHERE id = ?3",
+                        (rest, json.dumps(marks), first["id"]),
+                    )
+                    db.execute(
+                        "INSERT INTO lines (page_id, place, polygon, direction,"
+                        " original, text, confidence) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                        (
+                            first["page_id"],
+                            first["place"] - 0.5,
+                            json.dumps(box),
+                            first["direction"],
+                            number,
+                            number,
+                        ),
+                    )
+            changed += 1
+        return changed
 
     # Changes
 
