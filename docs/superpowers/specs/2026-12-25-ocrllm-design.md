@@ -45,6 +45,8 @@ The frontend must be replaceable without changing the backend.
 - The shell holds no document logic. The frontend also runs in a normal browser during development.
 - Backend tests use the API with no frontend present.
 
+**Why a web interface and not egui or Iced:** compared on 2026-12-27. The window with a 500-page document needs about 206 MB, including all WebKit processes. Small test windows needed 66 MB (egui) and 49 MB (Iced) without any scans. The difference is small next to a model of 3.7 GB, and both toolkits have open bugs in editing Arabic text (egui 8576, Iced 250 and 3294). This can be revisited if those change.
+
 Conventions that any frontend must follow:
 
 - **Positions** are polygons in page coordinates from 0 to 1, with the origin at the top left of the upright page.
@@ -142,7 +144,9 @@ The user can ask for changes in a chat panel or in a comment on selected text.
 - Every change shows a preview first. Matches inside longer words or in other capitals start unticked.
 - An "auto-apply" setting, off by default, applies exact matches without a preview. Uncertain matches always need a tick.
 - Each change is one step that a single undo reverts.
-- A small model stays loaded while a document is open. A large vision model loads only when it is needed.
+- Qwen3.5 4B does both the chat and the checks against the scan, so only one model is loaded. It got 52 of 54 test requests right, against 43 for the 2B and 39 for the 0.8B model.
+- The model may only choose actions that fit, and only words that occur in the request. This rules out misspelled copies.
+- It loads when the chat opens, and unloads after five quiet minutes or when OCR needs the memory.
 
 ## 4. Data
 

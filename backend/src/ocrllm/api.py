@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ocrllm import schemas
@@ -26,6 +27,8 @@ from ocrllm.worker import LANGUAGES, OcrProcess, Queue
 FILE_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
 IMAGE_WIDTHS = (300, 1200, 2400)
 CACHE_BYTES = 500_000_000
+# Where the desktop window loads the interface from, on macOS and on Windows.
+WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost"]
 
 
 class Events:
@@ -149,6 +152,14 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
         if not secrets.compare_digest(given.encode(), f"Bearer {token}".encode()):
             return JSONResponse({"detail": "wrong or missing token"}, 401)
         return await call_next(request)
+
+    # Added last, so that it runs first: browsers ask for permission without the token.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=WINDOW_ORIGINS,
+        allow_methods=["*"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     @app.exception_handler(Missing)
     async def missing(_, problem):

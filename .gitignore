@@ -12,3 +12,4 @@ bench/results/
 .venv-ane/
 .venv-torch/
 *.partial
+shell/gen/

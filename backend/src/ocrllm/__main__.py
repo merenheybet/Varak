@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import sys
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -20,15 +21,30 @@ class Server(uvicorn.Server):
         self.config.app.state.events.close()
         super().handle_exit(sig, frame)
 
+    def end_with_parent(self) -> None:
+        """Stops when the program that started this one ends, even if it crashed."""
+
+        def wait() -> None:
+            sys.stdin.buffer.read()
+            self.config.app.state.events.close()
+            self.should_exit = True
+
+        threading.Thread(target=wait, daemon=True).start()
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="ocrllm")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument(
-        "--data", type=Path, default=Path(user_data_dir("OCRLLM", appauthor=False))
+        "--data",
+        type=Path,
+        default=os.environ.get("OCRLLM_DATA") or user_data_dir("OCRLLM", appauthor=False),
     )
     parser.add_argument(
         "--openapi", action="store_true", help="print the API contract and stop"
+    )
+    parser.add_argument(
+        "--with-parent", action="store_true", help="stop when standard input closes"
     )
     args = parser.parse_args()
     # The token arrives in the environment, because other users of this computer
@@ -45,9 +61,12 @@ def main() -> None:
     if not os.environ.get("OCRLLM_TOKEN"):
         print(f"token: {token}", flush=True)
     app = create_app(args.data, token)
-    Server(
+    server = Server(
         uvicorn.Config(app, host="127.0.0.1", port=args.port, access_log=False)
-    ).run()
+    )
+    if args.with_parent:
+        server.end_with_parent()
+    server.run()
 
 
 if __name__ == "__main__":

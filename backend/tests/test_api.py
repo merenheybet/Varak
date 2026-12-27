@@ -268,3 +268,14 @@ def test_rejected_suggestion_changes_nothing(client, document, models):
     url = f"/api/v1/messages/{answer['id']}"
     assert client.post(f"{url}/reject").json()["state"] == "rejected"
     assert client.post(f"{url}/apply", json={"matches": [0]}).status_code == 409
+
+
+def test_desktop_window_may_ask_without_token(client):
+    url = "/api/v1/documents"
+    ask = {"Access-Control-Request-Method": "GET", "Authorization": ""}
+    answer = client.options(url, headers=ask | {"Origin": "tauri://localhost"})
+    assert answer.headers["access-control-allow-origin"] == "tauri://localhost"
+    other = client.options(url, headers=ask | {"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
+    answer = client.get(url, headers={"Origin": "tauri://localhost"})
+    assert answer.status_code == 200

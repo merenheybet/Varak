@@ -1,0 +1,43 @@
+# OCRLLM
+
+Reads text from scans and photos on your own computer, and helps you correct it. The
+scan is on the left, the text on the right, and both are linked word by word.
+
+## Start
+
+```bash
+./dev.sh                       # the app in the browser, at http://127.0.0.1:5173
+```
+
+As a Mac app: `cd shell && npm install && npm run build`, then open
+`shell/target/release/bundle/macos/OCRLLM.app`. For now it needs this folder, because
+the backend runs from here.
+
+First-time setup needs Python 3.14, Node, `llama.cpp`, and Rust for the Mac app:
+
+```bash
+(cd backend && python3.14 -m venv .venv && .venv/bin/pip install -e '.[dev]')
+(cd frontend && npm install)
+```
+
+Models are downloaded into `models/` when they are first needed.
+
+## Parts
+
+| Folder | What it is |
+|---|---|
+| `backend/` | OCR, storage, search, chat. A local API, see its `openapi.json` |
+| `frontend/` | The interface, in Svelte. Knows only the API |
+| `shell/` | The desktop window, in Rust |
+| `bench/` | Measures accuracy and speed of models and versions |
+
+Documents and edits are kept in `~/Library/Application Support/OCRLLM` on a Mac.
+Nothing is sent anywhere. Set `OCRLLM_DATA` to use another folder.
+
+## Tests
+
+```bash
+(cd backend && .venv/bin/python -m pytest -q)
+(cd bench && .venv/bin/python -m pytest -q)
+(cd frontend && npm test && npm run check)
+```
