@@ -1594,6 +1594,14 @@
       "type": "boolean",
       "title": "Edited"
      },
+     "role": {
+      "type": "string",
+      "enum": [
+       "text",
+       "page_number"
+      ],
+      "title": "Role"
+     },
      "joins_next": {
       "type": "boolean",
       "title": "Joins Next",
@@ -1616,6 +1624,7 @@
      "direction",
      "confidence",
      "edited",
+     "role",
      "joins_next",
      "words"
     ],

@@ -315,7 +315,7 @@ class Assistant:
         self._store.update_message(reply, text, state, proposal)
 
     def _answer(self, model, document, request, page, anchor, auto, reply) -> None:
-        lines = self._store.document_lines(document)
+        lines = self._store.text_lines(document)
         pages: dict[int, str] = {}
         for line in lines:
             pages[line["page"]] = pages.get(line["page"], "") + line["text"] + "\n"
@@ -416,7 +416,7 @@ class Assistant:
     def _matches(self, document: str, query: str) -> list[dict]:
         return [
             self._place({"start": m.start, "end": m.end}, line) | {"exact": m.exact}
-            for line in self._store.document_lines(document)
+            for line in self._store.text_lines(document)
             for m in find(line["text"], query)
         ]
 
@@ -475,7 +475,8 @@ class Assistant:
         self._propose(document, [self._place(whole, line)], new, auto, reply, text)
 
     def _number(self, line: dict) -> int:
-        ids = [x["id"] for x in self._store.lines(line["page_id"])]
+        lines = self._store.lines(line["page_id"])
+        ids = [x["id"] for x in lines if x["role"] == "text" or x["id"] == line["id"]]
         return ids.index(line["id"]) + 1
 
     def _propose(self, document, matches, new, auto, reply, text, later=None) -> None:

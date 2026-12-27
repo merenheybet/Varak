@@ -1,5 +1,6 @@
 """All documents and their history, in one SQLite file."""
 
+import itertools
 import json
 import sqlite3
 import threading
@@ -7,6 +8,8 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+
+from ocrllm.roles import mark
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -230,7 +233,7 @@ class Store:
         rows = self._all(
             "SELECT * FROM lines WHERE page_id = ? ORDER BY place, id", page_id
         )
-        return [self._line(row) for row in rows]
+        return mark([self._line(row) for row in rows])
 
     @staticmethod
     def _line(row: dict) -> dict:
@@ -254,7 +257,13 @@ class Store:
             " WHERE p.document_id = ? ORDER BY p.number, l.place, l.id",
             document,
         )
-        return [self._line(row) for row in rows]
+        lines = [self._line(row) for row in rows]
+        pages = itertools.groupby(lines, key=lambda line: line["page"])
+        return [line for _, page in pages for line in mark(list(page))]
+
+    def text_lines(self, document: str) -> list[dict]:
+        """The lines that are text, without printed page numbers."""
+        return [x for x in self.document_lines(document) if x["role"] == "text"]
 
     def replace_lines(self, page_id: int, lines: list[dict]) -> None:
         """Stores a new OCR result. Lines the user has edited stay as they are."""

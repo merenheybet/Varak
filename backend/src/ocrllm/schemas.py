@@ -46,6 +46,7 @@ class Line(BaseModel):
     direction: Literal["ltr", "rtl", "vertical"]
     confidence: float | None
     edited: bool
+    role: Literal["text", "page_number"]
     joins_next: bool = Field(description="Ends with a hyphen that splits a word")
     words: list[Word]
 

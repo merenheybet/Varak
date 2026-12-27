@@ -101,7 +101,8 @@ def _trim(cache: Path, limit: int) -> None:
 def _full_page(page: dict, lines: list[dict], script: str) -> dict:
     result = []
     for index, line in enumerate(lines):
-        following = lines[index + 1]["text"] if index + 1 < len(lines) else ""
+        after = (x["text"] for x in lines[index + 1 :] if x["role"] == "text")
+        following = next(after, "")
         vertical = line["direction"] == "vertical"
         words = word_boxes(
             line["text"],
@@ -113,7 +114,7 @@ def _full_page(page: dict, lines: list[dict], script: str) -> dict:
         )
         joins = joins_next(line["text"], following)
         result.append(line | {"words": words, "joins_next": joins})
-    return page | {"lines": result, "paragraphs": group(lines)}
+    return page | {"lines": result, "paragraphs": group([x for x in lines if x["role"] == "text"])}
 
 
 def create_app(data: Path, token: str, read=None, models=None, keys=None) -> FastAPI:
@@ -336,7 +337,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
                 "edited": line["edited"],
                 "text": line["text"],
             }
-            for line in store.document_lines(document)
+            for line in store.text_lines(document)
             for match in find(line["text"], request.query)
         ]
 

@@ -12,11 +12,13 @@
   let height = $state(700);
   let editing = $state<number | null>(null);
   let draft = $state("");
-  let field = $state<HTMLTextAreaElement>();
+  let field = $state<HTMLTextAreaElement | HTMLInputElement>();
   let node: HTMLElement;
 
   const shown = $derived(visible || forced || editing !== null);
   const page = $derived(shown ? editor.pages.get(info.number) : undefined);
+  const number = $derived(page?.lines.find((l) => l.role === "page_number"));
+  const textLines = $derived(page?.lines.filter((l) => l.role === "text") ?? []);
   const byId = $derived(new Map(page?.lines.map((l) => [l.id, l])));
   const commented = $derived(
     new Set(editor.messages.map((m) => m.line_id).filter((id) => id !== null)),
@@ -68,7 +70,7 @@
     const text = draft;
     editing = null;
     if (next && page) {
-      const following = page.lines[page.lines.indexOf(line) + 1];
+      const following = textLines[textLines.indexOf(line) + 1];
       if (following) void begin(following, 0);
     }
     await editor.edit(line, text);
@@ -100,6 +102,24 @@
 >
   <h2 class={{ full: editor.view === "full" }}>
     Page {info.number}
+    {#if number && editing === number.id}
+      <input
+        aria-label="Printed page number"
+        bind:this={field}
+        bind:value={draft}
+        onkeydown={(event) => key(event, number)}
+        onblur={() => finish(number)}
+      />
+    {:else if number}
+      <button
+        class="plain"
+        title="The number printed on this page. Click to correct it."
+        onclick={() => {
+          editor.show({ page: info.number, line: number.id, word: 0 }, "scan");
+          void begin(number, number.text.length);
+        }}>printed: <LineText line={number} /></button
+      >
+    {/if}
     {#if info.status === "done"}
       <select
         aria-label="Read page {info.number} again"
@@ -134,7 +154,7 @@
     </p>
   {/if}
   {#if page && editor.view === "lines"}
-    {#each page.lines as line, index (line.id)}
+    {#each textLines as line, index (line.id)}
       <div class="row">
         <span class={["number", commented.has(line.id) && "noted"]}>{index + 1}</span>
         {#if editing === line.id}
@@ -214,6 +234,21 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--muted);
+  }
+
+  h2 button {
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  h2 input {
+    width: 70px;
+    padding: 0 4px;
+    border: 1px solid var(--green);
+    border-radius: 3px;
+    font-size: 12px;
   }
 
   h2 select {
