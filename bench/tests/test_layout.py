@@ -32,3 +32,27 @@ def test_vertical_japanese_reads_columns_from_the_right():
 def test_horizontal_japanese_reads_rows():
     lines = [line("b", 0.1, 0.3, 0.9, 0.35), line("a", 0.1, 0.1, 0.9, 0.15)]
     assert order(lines, "japanese") == "ab"
+
+
+def columns(first=0.2):
+    left = [line(str(n), 0.1, first + n / 20, 0.45, first + n / 20 + 0.03) for n in range(5)]
+    right = [line("abcde"[n], 0.55, first + n / 20, 0.9, first + n / 20 + 0.03) for n in range(5)]
+    return [x for pair in zip(left, right) for x in pair]
+
+
+def test_columns_are_read_one_after_the_other():
+    title = line("T", 0.1, 0.1, 0.9, 0.15)
+    footer = line("F", 0.1, 0.6, 0.9, 0.65)
+    assert order([footer, *columns(), title]) == "T01234abcdeF"
+    assert order([footer, *columns(), title], "arabic") == "Tabcde01234F"
+
+
+def test_a_few_items_side_by_side_stay_in_rows():
+    assert order(columns()[:6]) == "0a1b2c"
+
+
+def test_two_pairs_of_columns_at_different_positions():
+    poem = [line("wxyz"[n], 0.3, n / 20, 0.5, n / 20 + 0.03) for n in range(4)]
+    poem += [line("WXYZ"[n], 0.6, n / 20, 0.8, n / 20 + 0.03) for n in range(4)]
+    heading = line("-", 0.3, 0.3, 0.7, 0.33)
+    assert order([*columns(0.4), heading, *poem]) == "wxyzWXYZ-01234abcde"
