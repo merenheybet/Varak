@@ -292,10 +292,14 @@ def run_visual(pages, model: str, count: int) -> None:
     print(table(f"{head}|Seconds per line|Failed".split("|"), rows))
 
 
-def run_approaches(pages, model: str) -> None:
-    """Runs OCR and both corrections. The one-pass texts come from saved results."""
+def run_approaches(pages, model: str, every: bool = False) -> None:
+    """Runs OCR and both corrections. The one-pass texts come from saved results.
+
+    every shows all lines to the model again, not only the doubtful ones.
+    """
+    target = f"{model}-every-line" if every else model
     whole = load("ocr", f"{model}-page")["pages"]
-    done = load("approaches", model)["pages"] if model in names("approaches") else {}
+    done = load("approaches", target)["pages"] if target in names("approaches") else {}
     engines = {version: PaddleEngine(version) for version in (5, 6)}
     server = LlamaServer(*MODELS[f"{model}-vision"].fetch())
     writer = SimpleNamespace(ask=lambda prompt, schema: server.ask(prompt, None, schema))
@@ -317,7 +321,7 @@ def run_approaches(pages, model: str) -> None:
             doubtful = [
                 i
                 for i, x in enumerate(found)
-                if (x.confidence or 0) < approaches.DOUBTFUL
+                if every or (x.confidence or 0) < approaches.DOUBTFUL
             ]
             for index in doubtful:
                 answer = visual.check_line(server, image, asdict(found[index]), True)
@@ -342,7 +346,7 @@ def run_approaches(pages, model: str) -> None:
                     "seconds": whole[page.id]["seconds"],
                 },
             }
-            save("approaches", model, {"pages": done}, True)
+            save("approaches", target, {"pages": done}, True)
             scores = approaches.score(page, done[page.id])
             shown = "  ".join(f"{k} {v['cer']:.1%} {v['seconds']:.0f}s" for k, v in scores.items())
             print(f"{page.id}: {shown}  ({len(doubtful)} of {len(found)} checked)", flush=True)
@@ -556,6 +560,8 @@ def main() -> None:
     look.add_argument("--count", type=int, default=4)
     several = commands.add_parser("approaches")
     several.add_argument("model", choices=["qwen"], default="qwen", nargs="?")
+    several.add_argument("--every-line", action="store_true")
+    several.add_argument("--only", nargs="+", help="page ids, or how they start")
     record = commands.add_parser("record")
     record.add_argument("version")
     record.add_argument("note")
@@ -598,7 +604,9 @@ def main() -> None:
     elif args.command == "visual":
         run_visual(pages, args.model, args.count)
     elif args.command == "approaches":
-        run_approaches(pages, args.model)
+        if args.only:
+            pages = [p for p in pages if p.id.startswith(tuple(args.only))]
+        run_approaches(pages, args.model, args.every_line)
     elif args.command == "accel":
         run_accel(pages, args.runtimes, args.rounds)
     elif args.command == "record":

@@ -41,3 +41,9 @@ Nothing is sent anywhere. Set `OCRLLM_DATA` to use another folder.
 (cd bench && .venv/bin/python -m pytest -q)
 (cd frontend && npm test && npm run check)
 ```
+
+## Results
+
+- [OCR + LLM compared with a single LLM pass](docs/results/ocr-llm-vs-llm-only.md)
+- [Common problems of OCR tools, and how this app does](docs/results/common-ocr-problems.md)
+- `bench/.venv/bin/ocrbench history` compares the versions of this app
