@@ -73,7 +73,7 @@ The backend listens only on the loopback address, on a free port. The shell gene
 Initial candidates, to be decided in phase 1:
 
 - **Print:** PP-OCR models. PaddleOCR-VL for hard layouts, if it runs on both systems.
-- **Printed Arabic books:** a specialised vision model. Lines need positions, so it reads line by line or its text is matched to lines found by PP-OCR.
+- **Printed Arabic books:** a specialised vision model. It reads the whole page, and its text is then matched to the lines found by PP-OCR, which gives each line its position. The same method serves every whole-page model. Weak agreement between the two is flagged.
 - **Latin handwriting:** a general vision model.
 - **Cloud:** one opt-in provider, chosen with the same test pages.
 
@@ -172,8 +172,8 @@ Measured on 2026-12-26 on an M4 with 16 GB: a 4B vision model kept the GPU 98% b
 
 - **Small models by default.** Models of about 1 GB or less do the routine work. A 4B model runs only on pages or lines that need it.
 - **One large model in memory at a time.** It is unloaded after a short idle period.
-- **Short GPU tasks with gaps.** Work is split into lines or page strips, with pauses so that the screen can update.
-- **Two speeds.** "Quiet" is the default while the user is active. "Full speed" is used on request, or when the computer is idle and plugged in.
+- **Short GPU tasks.** Models work in small batches so that the screen can update in between. Measured on 2026-12-27 with a small graphics task run 30 times a second next to a 4B model: a batch size of 64 instead of the default cut the longest wait from 175 to 26 ms and late frames from 8% to 1%, with the same speed and identical text. Lower process priority had no effect, and pauses added little.
+- **Two speeds.** "Quiet" is the default while the user is active: one page at a time and small models first. "Full speed" is used on request, or when the computer is idle and plugged in.
 - **Back off under pressure.** The app watches memory pressure, battery and heat, and slows down, pauses or unloads models before the system starts swapping heavily.
 - **Neural Engine where possible,** because it leaves the GPU free. This counts in its favour when runtimes are compared, even at equal speed.
 - **Always visible and stoppable.** The app shows what is running and offers pause. Finished pages are saved immediately.

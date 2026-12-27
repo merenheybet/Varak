@@ -37,3 +37,18 @@ def test_ppocr_reads_printed_line_with_position():
     assert line.text == "Invoice 12.05.2024"
     assert line.confidence > 0.9
     assert all(0 <= value <= 1 for point in line.polygon for value in point)
+
+
+def test_llama_server_uses_small_batches_by_default(monkeypatch):
+    from ocrbench import llama
+
+    seen = []
+
+    class Process:
+        def __init__(self, command, **_):
+            seen.extend(command)
+
+    monkeypatch.setattr(llama.subprocess, "Popen", Process)
+    monkeypatch.setattr(llama.LlamaServer, "_wait_until_ready", lambda self: None)
+    llama.LlamaServer("model.gguf")
+    assert seen[seen.index("-ub") + 1] == "64"

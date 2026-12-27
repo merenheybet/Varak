@@ -97,7 +97,8 @@ def run_check(pages) -> None:
 
 def run_ocr(pages, name: str, keep: bool = False) -> None:
     """keep adds the given pages to earlier results instead of replacing them."""
-    results = load("ocr", name)["pages"] if keep else {}
+    earlier = keep and name in names("ocr")
+    results = load("ocr", name)["pages"] if earlier else {}
     with PeakMemory() as memory:
         engine = ENGINES[name]()
         try:

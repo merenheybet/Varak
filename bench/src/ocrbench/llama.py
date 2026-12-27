@@ -12,6 +12,12 @@ import httpx
 from PIL import Image
 
 
+# Small batches keep each GPU task short, so the screen can update in between.
+# On an M4 this cut the longest wait from 175 to 26 ms at the same speed and with
+# identical text. Lower process priority and pauses did not help.
+SMOOTH = ("-ub", "64")
+
+
 def chat_payload(
     prompt: str, image: Image.Image | None = None, schema: dict | None = None
 ) -> dict:
@@ -39,7 +45,12 @@ def chat_payload(
 
 
 class LlamaServer:
-    def __init__(self, model: Path, projector: Path | None = None):
+    def __init__(
+        self,
+        model: Path,
+        projector: Path | None = None,
+        options: tuple[str, ...] = SMOOTH,
+    ):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -47,6 +58,7 @@ class LlamaServer:
         command += ["--host", "127.0.0.1", "--port", str(port), "--reasoning", "off"]
         if projector:
             command += ["--mmproj", str(projector), "--image-max-tokens", "4096"]
+        command += options
         self._log = tempfile.TemporaryFile("w+")
         self._client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=600)
         self._process = subprocess.Popen(
