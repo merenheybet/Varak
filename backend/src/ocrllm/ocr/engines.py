@@ -143,6 +143,21 @@ def free_places(
     return result
 
 
+def _move_numbers(parts: list[str]) -> list[str]:
+    """Moves an entry number from the end of a line to the entry it belongs to.
+
+    Reference works start entries like "12 (Name)". PP-OCR often misses such a number,
+    so nothing else tells on which line it stands.
+    """
+    result = list(parts)
+    for index in range(len(result) - 1):
+        words = result[index].split()
+        if len(words) > 1 and words[-1].isdigit() and result[index + 1][:1] == "(":
+            result[index] = " ".join(words[:-1])
+            result[index + 1] = f"{words[-1]} {result[index + 1]}"
+    return result
+
+
 def place(
     found: list[Line],
     text: str,
@@ -153,6 +168,7 @@ def place(
     """Puts accurate text into the found lines. Confidence is how well they agree."""
     free = free or {}
     parts, loose = align(found, text, script, aspect, free)
+    parts = _move_numbers(parts)
     waiting = dict(loose)
     result = []
     for index in range(len(found) + 1):

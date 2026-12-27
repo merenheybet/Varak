@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { Language } from "./api";
+  import type { Helper, Language } from "./api";
   import { editor } from "./editor.svelte";
 
   let { file = null, close }: { file?: File | null; close: () => void } = $props();
@@ -17,6 +17,8 @@
   let files = $state<FileList>();
   let language = $state<Language>("en");
   let handwritten = $state(false);
+  let prepare = $state(false);
+  let reader = $state<Helper>("local");
   let busy = $state(false);
   const chosen = $derived(files?.[0] ?? file);
   const latin = $derived(["en", "de", "tr"].includes(language));
@@ -26,7 +28,12 @@
   async function open() {
     if (!chosen) return;
     busy = true;
-    if (await editor.add(chosen, language, latin && handwritten)) close();
+    if (await editor.add(chosen, {
+        language,
+        handwritten: latin && handwritten,
+        prepare,
+        reader,
+      })) close();
     busy = false;
   }
 </script>
@@ -56,6 +63,30 @@
       <input type="checkbox" bind:checked={handwritten} disabled={!latin} />
       Handwritten{latin ? " (slower, uses a larger model)" : " (Latin script only for now)"}
     </label>
+    <fieldset>
+      <legend>Reading</legend>
+      <label>
+        <input type="radio" bind:group={prepare} value={false} />
+        Open right away, and read the pages meanwhile
+      </label>
+      <label>
+        <input type="radio" bind:group={prepare} value={true} />
+        Read the whole document first, and show the progress
+      </label>
+    </fieldset>
+    {#if editor.has("server") || editor.has("claude")}
+      <label>
+        Read with
+        <select bind:value={reader}>
+          {#each ["local", "server", "claude"] as const as helper (helper)}
+            {#if editor.has(helper)}<option value={helper}>{editor.nameOf(helper)}</option>{/if}
+          {/each}
+        </select>
+      </label>
+      {#if reader !== "local"}
+        <p class="warn">Pictures of all pages will be sent to {editor.nameOf(reader)}.</p>
+      {/if}
+    {/if}
     <div>
       <button type="button" onclick={() => dialog.close()}>Cancel</button>
       <button class="main" disabled={!chosen || busy}>{busy ? "Opening…" : "Open"}</button>
@@ -92,6 +123,20 @@
     border: 1px solid var(--rule);
     border-radius: 4px;
     background: var(--paper);
+  }
+
+  fieldset {
+    margin: 16px 0 0;
+    padding: 0 12px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+  }
+
+  .warn {
+    margin: 8px 0 0;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--mark);
   }
 
   div {

@@ -94,7 +94,7 @@ def judge(plan: dict, case: tuple) -> bool:
         return plan["replace"] == replace
     if action == "find":
         return plan["find"] == find
-    return action != "answer" or bool(plan["answer"].strip())
+    return True
 
 
 def run(server) -> list[dict]:

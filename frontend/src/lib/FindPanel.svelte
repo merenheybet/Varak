@@ -9,6 +9,10 @@
   let replacement = $state("");
   let matches = $state.raw<Match[]>([]);
   let chosen = $state<number[]>([]);
+  let later = $state(true);
+  const unread = $derived(
+    editor.doc?.pages.filter((p) => p.status === "queued" || p.status === "running").length ?? 0,
+  );
   let field: HTMLInputElement;
 
   onMount(() => field.focus());
@@ -39,7 +43,7 @@
       const { line, start, end, text } = matches[i]!;
       return { line, start, end, found: cut(text, start, end) };
     });
-    if (await editor.replace(replacement, places)) {
+    if (await editor.replace(replacement, places, later && unread ? query : null)) {
       editor.say(`Changed ${places.length} ${places.length === 1 ? "place" : "places"}`);
       matches = [];
       query = "";
@@ -63,6 +67,12 @@
     {#if query.trim()}
       <p>{matches.length} found</p>
       {#if matches.length}<Matches {matches} {replacement} bind:chosen />{/if}
+      {#if unread && chosen.length}
+        <label class="check">
+          <input type="checkbox" bind:checked={later} />
+          Also on the {unread} pages that are not read yet
+        </label>
+      {/if}
       <button class="main" disabled={!chosen.length || !matches.length}>
         {replacement ? "Replace" : "Remove"}
         {chosen.length}
@@ -110,6 +120,16 @@
     border: 1px solid var(--rule);
     border-radius: 4px;
     background: var(--paper);
+  }
+
+  .check {
+    display: flex;
+    gap: 6px;
+  }
+
+  .check input {
+    width: auto;
+    margin: 0;
   }
 
   p {

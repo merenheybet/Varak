@@ -37,6 +37,27 @@ export interface paths {
         delete: operations["delete_document_api_v1_documents__document__delete"];
         options?: never;
         head?: never;
+        /** Change Document */
+        patch: operations["change_document_api_v1_documents__document__patch"];
+        trace?: never;
+    };
+    "/api/v1/documents/{document}/ocr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read All Again
+         * @description Reads every page again. Lines the user has edited are kept.
+         */
+        post: operations["read_all_again_api_v1_documents__document__ocr_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -336,6 +357,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Assistant */
+        get: operations["get_assistant_api_v1_assistant_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Server */
+        put: operations["set_server_api_v1_settings_server_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/claude": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Claude */
+        put: operations["set_claude_api_v1_settings_claude_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/{name}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Settings
+         * @description Tries to connect. Sends no document content.
+         */
+        post: operations["test_settings_api_v1_settings__name__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -392,6 +501,22 @@ export interface components {
              * @default false
              */
             auto_apply: boolean;
+            /**
+             * Helper
+             * @default local
+             * @enum {string}
+             */
+            helper: "local" | "server" | "claude";
+        };
+        /** AssistantState */
+        AssistantState: {
+            /**
+             * Always On
+             * @description Can stay loaded without slowing things down
+             */
+            always_on: boolean;
+            /** Ready */
+            ready: boolean;
         };
         /** Body_add_document_api_v1_documents_post */
         Body_add_document_api_v1_documents_post: {
@@ -410,6 +535,17 @@ export interface components {
              * @default false
              */
             handwritten: boolean;
+            /**
+             * Prepare
+             * @default false
+             */
+            prepare: boolean;
+            /**
+             * Reader
+             * @default local
+             * @enum {string}
+             */
+            reader: "local" | "server" | "claude";
         };
         /** Changed */
         Changed: {
@@ -425,6 +561,30 @@ export interface components {
              * @description Positions in the proposal
              */
             matches: number[];
+            /**
+             * Later
+             * @default false
+             */
+            later: boolean;
+        };
+        /** ClaudeChange */
+        ClaudeChange: {
+            /** Model */
+            model: string;
+            /**
+             * Key
+             * @description Null keeps the saved key
+             */
+            key?: string | null;
+        };
+        /** ClaudeSettings */
+        ClaudeSettings: {
+            /** Model */
+            model: string;
+            /** Has Key */
+            has_key: boolean;
+            /** Ready */
+            ready: boolean;
         };
         /** Document */
         Document: {
@@ -439,10 +599,26 @@ export interface components {
             language: "en" | "de" | "tr" | "el" | "ar" | "ja";
             /** Handwritten */
             handwritten: boolean;
+            /**
+             * Prepare
+             * @description Show progress until every page is read
+             */
+            prepare: boolean;
+            /**
+             * Reader
+             * @description Who reads the pages
+             * @enum {string}
+             */
+            reader: "local" | "server" | "claude";
             /** Created */
             created: number;
             /** Pages */
             pages: components["schemas"]["PageInfo"][];
+        };
+        /** DocumentChange */
+        DocumentChange: {
+            /** Prepare */
+            prepare: boolean;
         };
         /**
          * Event
@@ -453,13 +629,22 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "page" | "document" | "queue" | "message";
+            type: "page" | "document" | "queue" | "message" | "writing";
             /** Document */
             document?: string | null;
             /** Number */
             number?: number | null;
             /** Status */
             status?: ("queued" | "running" | "done" | "failed" | "cancelled") | null;
+            /** Seconds */
+            seconds?: number | null;
+            /** Message */
+            message?: number | null;
+            /**
+             * Text
+             * @description The answer written so far
+             */
+            text?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -630,6 +815,11 @@ export interface components {
              * @description Null if this only shows matches
              */
             replacement: string | null;
+            /**
+             * Later
+             * @description Can also be replaced on pages that are read later
+             */
+            later?: string | null;
             /** Matches */
             matches: components["schemas"]["Match"][];
         };
@@ -638,17 +828,61 @@ export interface components {
             /** Paused */
             paused: boolean;
         };
+        /** ReadAgain */
+        ReadAgain: {
+            /** Reader */
+            reader?: ("local" | "server" | "claude") | null;
+        };
         /** Replace */
         Replace: {
             /** Replacement */
             replacement: string;
             /** Places */
             places: components["schemas"]["Place"][];
+            /**
+             * Later
+             * @description Also replace this on pages that are read later
+             */
+            later?: string | null;
         };
         /** Search */
         Search: {
             /** Query */
             query: string;
+        };
+        /** ServerChange */
+        ServerChange: {
+            /** Url */
+            url: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Key
+             * @description Null keeps the saved key
+             */
+            key?: string | null;
+        };
+        /** ServerSettings */
+        ServerSettings: {
+            /** Url */
+            url: string;
+            /** Model */
+            model: string;
+            /** Has Key */
+            has_key: boolean;
+            /** Ready */
+            ready: boolean;
+        };
+        /**
+         * Settings
+         * @description Helpers outside this computer. Keys are never returned.
+         */
+        Settings: {
+            server: components["schemas"]["ServerSettings"];
+            claude: components["schemas"]["ClaudeSettings"];
         };
         /** Step */
         Step: {
@@ -657,6 +891,18 @@ export interface components {
              * @description What was undone or redone, if anything
              */
             label: string | null;
+        };
+        /** TestResult */
+        TestResult: {
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Models
+             * @default []
+             */
+            models: string[];
         };
         /** ValidationError */
         ValidationError: {
@@ -833,6 +1079,72 @@ export interface operations {
             };
         };
     };
+    change_document_api_v1_documents__document__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_all_again_api_v1_documents__document__ocr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_page_api_v1_documents__document__pages__number__get: {
         parameters: {
             query?: never;
@@ -909,7 +1221,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReadAgain"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -1419,6 +1735,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_assistant_api_v1_assistant_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantState"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+        };
+    };
+    set_server_api_v1_settings_server_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_claude_api_v1_settings_claude_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaudeChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_settings_api_v1_settings__name__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: "server" | "claude";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

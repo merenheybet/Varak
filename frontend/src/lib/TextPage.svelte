@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { api, type Doc, type Line } from "./api";
+  import { api, type Doc, type Helper, type Line } from "./api";
   import { editor } from "./editor.svelte";
   import LineText from "./LineText.svelte";
   import { near } from "./near";
@@ -98,7 +98,29 @@
   style:min-height={page ? null : `${height}px`}
   {@attach near((now) => (visible = now))}
 >
-  <h2 class={{ full: editor.view === "full" }}>Page {info.number}</h2>
+  <h2 class={{ full: editor.view === "full" }}>
+    Page {info.number}
+    {#if info.status === "done"}
+      <select
+        aria-label="Read page {info.number} again"
+        title="Lines you have corrected stay as they are"
+        value=""
+        onchange={(event) => {
+          const helper = event.currentTarget.value as Helper;
+          event.currentTarget.value = "";
+          void editor.try(() => api.readAgain(doc, info.number, helper));
+        }}
+      >
+        <option value="" disabled>Read again…</option>
+        <option value="local">on this computer</option>
+        {#each ["server", "claude"] as const as helper (helper)}
+          {#if editor.has(helper)}
+            <option value={helper}>send this page to {editor.nameOf(helper)}</option>
+          {/if}
+        {/each}
+      </select>
+    {/if}
+  </h2>
   {#if info.status !== "done"}
     <p class="status">
       {info.status === "failed"
@@ -192,6 +214,21 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--muted);
+  }
+
+  h2 select {
+    width: 106px;
+    margin-left: 6px;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    color: var(--muted);
+    opacity: 0;
+  }
+
+  .page:hover h2 select,
+  h2 select:focus {
+    opacity: 1;
   }
 
   .full {

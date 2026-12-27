@@ -181,7 +181,8 @@ class Store:
             "SELECT p.*, d.file, d.language, d.handwritten,"
             " coalesce(p.reader, d.reader) AS helper FROM pages p"
             " JOIN documents d ON d.id = p.document_id WHERE p.status = 'queued'"
-            " ORDER BY p.document_id != ?, p.number < ?, d.created, p.number LIMIT 1",
+            " ORDER BY p.document_id != ?1, p.document_id = ?1 AND p.number < ?2,"
+            " d.created, p.number LIMIT 1",
             document,
             number,
         )

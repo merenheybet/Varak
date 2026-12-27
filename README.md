@@ -16,7 +16,7 @@ the backend runs from here.
 First-time setup needs Python 3.14, Node, `llama.cpp`, and Rust for the Mac app:
 
 ```bash
-(cd backend && python3.14 -m venv .venv && .venv/bin/pip install -e '.[dev]')
+(cd backend && python3.14 -m venv .venv && .venv/bin/pip install --pre -e '.[dev,neural]')  # leave out neural on other systems
 (cd frontend && npm install)
 ```
 

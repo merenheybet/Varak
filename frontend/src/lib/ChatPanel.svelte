@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { api } from "./api";
   import { editor } from "./editor.svelte";
+  import Rich from "./Rich.svelte";
   import Suggestion from "./Suggestion.svelte";
 
   let text = $state("");
@@ -11,6 +12,7 @@
 
   $effect(() => {
     void editor.messages;
+    void editor.writing;
     void tick().then(() => (list.scrollTop = list.scrollHeight));
   });
 
@@ -38,9 +40,17 @@
       <div class={["message", message.role, message.state === "failed" && "failed"]}>
         {#if message.quote && message.role === "user"}<q>{message.quote}</q>{/if}
         {#if message.state === "thinking"}
-          <p class="muted">Thinking…</p>
+          {#if editor.writing?.message === message.id}
+            <Rich text={editor.writing.text} />
+          {:else}
+            <p class="muted">Thinking…</p>
+          {/if}
         {:else}
-          <p dir="auto">{message.text}</p>
+          {#if message.role === "assistant"}
+            <Rich text={message.text} />
+          {:else}
+            <p dir="auto">{message.text}</p>
+          {/if}
           {#if message.state === "rejected"}<p class="muted">Rejected</p>{/if}
         {/if}
         {#if message.proposal && ["open", "found", "applied"].includes(message.state)}
@@ -52,6 +62,7 @@
         <p>Ask for a change in the whole document, for example:</p>
         <p><em>Replace “teh” with “the” everywhere</em></p>
         <p><em>Where is Berlin mentioned?</em></p>
+        <p><em>What is this page about?</em></p>
         <p>To ask about one place, select its text.</p>
       </div>
     {/each}
@@ -74,6 +85,19 @@
         }
       }}
     ></textarea>
+    {#if editor.has("server") || editor.has("claude")}
+      <label class="who">
+        Answered by
+        <select bind:value={editor.helper}>
+          {#each ["local", "server", "claude"] as const as helper (helper)}
+            {#if editor.has(helper)}<option value={helper}>{editor.nameOf(helper)}</option>{/if}
+          {/each}
+        </select>
+      </label>
+      {#if editor.helper !== "local"}
+        <p class="muted">Your question and text from some pages are sent there.</p>
+      {/if}
+    {/if}
     <div>
       <label title="Clear matches change at once. Uncertain ones still wait for you.">
         <input
@@ -157,6 +181,24 @@
     padding: 10px 12px;
     background: var(--paper);
     border-top: 1px solid var(--rule);
+  }
+
+  .who {
+    margin-bottom: 6px;
+  }
+
+  select {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 6px;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--paper);
+  }
+
+  form p {
+    margin: 0 0 6px;
+    font-size: 12px;
   }
 
   textarea {

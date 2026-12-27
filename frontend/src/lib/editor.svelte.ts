@@ -6,12 +6,14 @@ import {
   listen,
   type Anchor,
   type Doc,
+  type Helper,
   type Language,
   type Line,
   type Message,
   type Page,
   type Place,
   type ServerEvent,
+  type Settings,
 } from "./api";
 import type { Spot } from "./text";
 
@@ -33,6 +35,9 @@ function save(key: string, value: string): void {
 
 class Editor {
   docs = $state.raw<Doc[]>([]);
+  /** The open documents, in the order of their tabs. */
+  tabs = $state.raw<string[]>([]);
+  /** The document in view. Null shows the library. */
   id = $state<string | null>(null);
   doc = $derived(this.docs.find((d) => d.id === this.id) ?? null);
   pages = new SvelteMap<number, Page>();
@@ -46,15 +51,30 @@ class Editor {
   view = $state<"lines" | "full">(saved("view", "lines") === "full" ? "full" : "lines");
   panel = $state<"chat" | "find" | null>(null);
   autoApply = $state(saved("auto-apply", "no") === "yes");
+  /** The answer that is being written right now. */
+  writing = $state.raw<{ message: number; text: string } | null>(null);
+  /** Who answers in the chat. */
+  helper = $state<Helper>("local");
+  settings = $state.raw<Settings | null>(null);
   paused = $state(false);
   connected = $state(true);
   notice = $state<string | null>(null);
 
   #loading = new Map<number, Promise<void>>();
+  /** The page that was last in view, for each document. */
+  #places = new Map<string, number>();
   #noticeTimer = 0;
 
   start(): () => void {
     void this.refresh(true);
+    void this.loadSettings();
+    // On the Neural Engine, the chat model can be ready all the time.
+    void api
+      .assistant()
+      .then(async (state) => {
+        if (state.always_on) await api.prepare();
+      })
+      .catch(() => {});
     return listen(
       (event) => void this.#on(event),
       (connected) => {
@@ -97,16 +117,58 @@ class Editor {
       this.paused = (await api.queue()).paused;
     });
     if (first) {
+      const known = new Set(this.docs.map((d) => d.id));
+      this.tabs = saved("tabs", "").split(",").filter((id) => known.has(id));
       const last = saved("document", "");
-      const start = this.docs.find((d) => d.id === last) ?? this.docs[0];
-      if (start) this.open(start.id);
+      if (known.has(last)) this.open(last);
     } else if (this.id) {
       this.#reloadPages();
       void this.#loadMessages();
     }
   }
 
+  async loadSettings(): Promise<void> {
+    this.settings = (await this.try(() => api.settings())) ?? this.settings;
+  }
+
+  /** Whether a helper outside this computer has been set up. */
+  has(helper: Helper): boolean {
+    return helper === "local" || !!this.settings?.[helper].ready;
+  }
+
+  /** Who a helper is, in words. */
+  nameOf(helper: Helper): string {
+    if (helper === "claude") return "Claude (Anthropic)";
+    if (helper === "local") return "This computer";
+    try {
+      return `Your server (${new URL(this.settings!.server.url).hostname})`;
+    } catch {
+      return "Your server";
+    }
+  }
+
+  /** Shows the library, with all tabs still open. */
+  home(): void {
+    this.id = null;
+    save("document", "");
+  }
+
+  close(id: string): void {
+    const at = this.tabs.indexOf(id);
+    this.tabs = this.tabs.filter((other) => other !== id);
+    save("tabs", this.tabs.join(","));
+    this.#places.delete(id);
+    if (this.id !== id) return;
+    const next = this.tabs[at] ?? this.tabs[at - 1];
+    if (next) this.open(next);
+    else this.home();
+  }
+
   open(id: string): void {
+    if (!this.tabs.includes(id)) {
+      this.tabs = [...this.tabs, id];
+      save("tabs", this.tabs.join(","));
+    }
     if (this.id === id) return;
     this.id = id;
     save("document", id);
@@ -115,7 +177,10 @@ class Editor {
     this.messages = [];
     this.hover = null;
     this.target = null;
-    this.look(1, true);
+    this.writing = null;
+    const page = this.#places.get(id) ?? 1;
+    this.look(page, true);
+    if (page > 1) this.show({ page, line: -1, word: -1 }, "both");
     void this.#loadMessages();
   }
 
@@ -123,6 +188,7 @@ class Editor {
   look(page: number, force = false): void {
     if (!this.id || (page === this.page && !force)) return;
     this.page = page;
+    this.#places.set(this.id, page);
     void api.viewed(this.id, page).catch(() => {});
   }
 
@@ -158,7 +224,9 @@ class Editor {
     const id = this.id;
     if (!id) return;
     const messages = await this.try(() => api.messages(id));
-    if (messages && this.id === id) this.messages = messages;
+    if (!messages || this.id !== id) return;
+    this.messages = messages;
+    if (!messages.some((m) => m.state === "thinking")) this.writing = null;
   }
 
   async #on(event: ServerEvent): Promise<void> {
@@ -166,20 +234,31 @@ class Editor {
       this.paused = (await this.try(() => api.queue()))?.paused ?? this.paused;
       return;
     }
+    if (event.type === "writing") {
+      if (event.document === this.id && event.message && event.text)
+        this.writing = { message: event.message, text: event.text };
+      return;
+    }
     if (event.type === "message") {
       if (event.document === this.id) await this.#loadMessages();
       return;
     }
     if (event.type === "page" && event.document && event.number && event.status) {
-      const { document, number, status } = event;
+      const { document, number, status, seconds = null } = event;
       this.docs = this.docs.map((d) =>
         d.id !== document
           ? d
           : {
               ...d,
-              pages: d.pages.map((p) => (p.number === number ? { ...p, status } : p)),
+              pages: d.pages.map((p) => (p.number === number ? { ...p, status, seconds } : p)),
             },
       );
+      const doc = this.docs.find((d) => d.id === document);
+      const open = doc?.pages.some((p) => p.status === "queued" || p.status === "running");
+      if (doc?.prepare && !open) {
+        await this.setPrepare(doc.id, false);
+        if (doc.id !== this.id) this.say(`${doc.name} is ready`);
+      }
       if (document === this.id && status !== "running" && this.pages.has(number))
         await this.load(number, true);
       return;
@@ -187,15 +266,20 @@ class Editor {
     const docs = await this.try(() => api.documents());
     if (!docs) return;
     this.docs = docs;
-    if (this.id && !docs.some((d) => d.id === this.id)) {
-      this.id = null;
-      this.pages.clear();
-      if (docs[0]) this.open(docs[0].id);
-    } else if (event.document === this.id) this.#reloadPages();
+    for (const id of this.tabs) if (!docs.some((d) => d.id === id)) this.close(id);
+    if (event.document === this.id) this.#reloadPages();
   }
 
-  async add(file: File, language: Language, handwritten: boolean): Promise<boolean> {
-    const doc = await this.try(() => api.add(file, language, handwritten));
+  async setPrepare(id: string, prepare: boolean): Promise<void> {
+    const doc = await this.try(() => api.setPrepare(id, prepare));
+    if (doc) this.docs = this.docs.map((d) => (d.id === id ? doc : d));
+  }
+
+  async add(
+    file: File,
+    choice: { language: Language; handwritten: boolean; prepare: boolean; reader: Helper },
+  ): Promise<boolean> {
+    const doc = await this.try(() => api.add(file, choice));
     if (!doc) return false;
     if (!this.docs.some((d) => d.id === doc.id)) this.docs = [doc, ...this.docs];
     this.open(doc.id);
@@ -218,10 +302,14 @@ class Editor {
     else this.say(back ? "Nothing to undo" : "Nothing to redo");
   }
 
-  async replace(replacement: string, places: Place[]): Promise<boolean> {
+  async replace(
+    replacement: string,
+    places: Place[],
+    later: string | null = null,
+  ): Promise<boolean> {
     const id = this.id;
     if (!id) return false;
-    return !!(await this.try(() => api.replace(id, replacement, places)));
+    return !!(await this.try(() => api.replace(id, replacement, places, later)));
   }
 
   async ask(text: string, anchor: Anchor | null = null): Promise<boolean> {
@@ -229,7 +317,13 @@ class Editor {
     if (!id || !text.trim()) return false;
     this.panel = "chat";
     const sent = await this.try(() =>
-      api.ask(id, { text, page: this.page, anchor, auto_apply: this.autoApply }),
+      api.ask(id, {
+        text,
+        page: this.page,
+        anchor,
+        auto_apply: this.autoApply,
+        helper: this.has(this.helper) ? this.helper : "local",
+      }),
     );
     await this.#loadMessages();
     return !!sent;

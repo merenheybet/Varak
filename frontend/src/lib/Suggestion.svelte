@@ -12,11 +12,12 @@
     open ? [...proposal.matches.keys()].filter((i) => proposal.matches[i]!.exact) : null,
   );
   let busy = $state(false);
+  let later = $state(true);
 
   async function decide(accept: boolean) {
     busy = true;
     await editor.try(() =>
-      accept ? api.apply(message.id, chosen ?? []) : api.reject(message.id),
+      accept ? api.apply(message.id, chosen ?? [], later && !!proposal.later) : api.reject(message.id),
     );
     busy = false;
   }
@@ -28,6 +29,12 @@
   bind:chosen={() => (open ? chosen : null), (value) => (chosen = value)}
 />
 {#if open}
+  {#if proposal.later}
+    <label>
+      <input type="checkbox" bind:checked={later} />
+      Also change it on pages that are read later
+    </label>
+  {/if}
   <div>
     <button class="main" disabled={busy || !chosen?.length} onclick={() => decide(true)}>
       Apply {proposal.matches.length > 1 ? chosen?.length : ""}
@@ -37,6 +44,11 @@
 {/if}
 
 <style>
+  label {
+    display: block;
+    margin-bottom: 8px;
+  }
+
   div {
     display: flex;
     gap: 8px;

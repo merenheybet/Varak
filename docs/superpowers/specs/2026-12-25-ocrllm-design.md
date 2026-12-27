@@ -132,9 +132,11 @@ The app finds text that was highlighted in the scan, by looking for coloured are
 
 ### 3.8 Word positions
 
-OCR gives a position for each line. The place of a word within its line is estimated by counting letters, weighted by their usual width, with no analysis of single words. Positions follow the original text, so edits do not shift other words.
+OCR gives a position for each line. The place of a word within its line starts from counting letters, weighted by their usual width. The borders then move into the white gaps that the scan really has, and ornaments at the ends of a line are left out. No words are read for this, and it takes about 0.1 seconds per page. Positions follow the original text, so edits do not shift other words.
 
-Measured on 2026-12-27 against PP-OCR's own word boxes: the right word in 92 to 100% of cases on Latin and Greek print, and 77 to 87% on Latin handwriting. Arabic reached 76%, but the yardstick itself is unreliable there.
+Text that belongs to ink which OCR did not take for a line, such as a decorated heading, gets a line of its own instead of being squeezed into the next one.
+
+Measured on 2026-12-27 against PP-OCR's own word boxes: the right word in 100% of cases on Latin and Greek print, and 91 to 99% on Latin handwriting. Before the borders followed the gaps it was 92 to 100% and 77 to 87%.
 
 ### 3.9 Chat and AI edits
 
@@ -144,9 +146,23 @@ The user can ask for changes in a chat panel or in a comment on selected text.
 - Every change shows a preview first. Matches inside longer words or in other capitals start unticked.
 - An "auto-apply" setting, off by default, applies exact matches without a preview. Uncertain matches always need a tick.
 - Each change is one step that a single undo reverts.
-- Qwen3.5 4B does both the chat and the checks against the scan, so only one model is loaded. It got 52 of 54 test requests right, against 43 for the 2B and 39 for the 0.8B model.
+- On Macs with macOS 27 and an Apple chip, Gemma 4 E2B runs the chat on the Neural Engine. It is loaded when the app starts and stays loaded, because it hardly touches the graphics chip (about 6%). It got 46 of 54 test requests right.
+- Qwen3.5 4B compares lines with the scan. Elsewhere it is also the chat model, with 52 of 54 requests right. It unloads after five quiet minutes or when OCR needs the memory.
 - The model may only choose actions that fit, and only words that occur in the request. This rules out misspelled copies.
-- It loads when the chat opens, and unloads after five quiet minutes or when OCR needs the memory.
+- Answers are written with text from several pages: the one in view, the first ones, and those that share words with the question. They name the page, and say if part of the document has not been read.
+- If pages are still being read, a change can also apply to them later. It belongs to the same step, so one undo reverts everything.
+
+### 3.10 Helpers outside this computer
+
+Off until set up. The user can add a server of their own (any OpenAI-style API, such as llama.cpp on another computer) and an API key for Claude.
+
+- They are used only where the user chooses them: for a document when opening it, for a page when reading it again, or for the chat. The place says what will be sent and to whom.
+- Whole pages are read there, and positions are still found on this computer.
+- Keys are kept in the system's keychain. The API never returns them.
+
+### 3.11 Opening documents
+
+A document opens right away while its pages are read, or it is read completely first, with progress such as "6/344 pages read" and the time left. Several documents can be open in tabs, and a list shows all of them.
 
 ## 4. Data
 

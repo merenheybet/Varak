@@ -61,3 +61,9 @@ def test_text_without_a_line_is_kept_apart():
     # Without free ink on the page, no text may go missing from the lines.
     parts, loose = align(lines, text, "latin", 0.7)
     assert not loose and " ".join(parts).split() == text.split()
+
+
+def test_entry_numbers_go_with_their_entry():
+    lines = [row("end of the entry", 0), row("(Name) next entry", 1)]
+    placed = place(lines, "end of the entry. 4 (Name) next entry", "latin", 0.7)
+    assert [x.text for x in placed] == ["end of the entry.", "4 (Name) next entry"]

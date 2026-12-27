@@ -3,12 +3,17 @@
   import ChatPanel from "./lib/ChatPanel.svelte";
   import { editor } from "./lib/editor.svelte";
   import FindPanel from "./lib/FindPanel.svelte";
+  import Library from "./lib/Library.svelte";
   import OpenDialog from "./lib/OpenDialog.svelte";
+  import Preparing from "./lib/Preparing.svelte";
   import ScanPane from "./lib/ScanPane.svelte";
+  import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
+  import Tabs from "./lib/Tabs.svelte";
   import TextPane from "./lib/TextPane.svelte";
 
   let opening = $state(false);
+  let settings = $state(false);
   let dropped = $state<File | null>(null);
   let share = $state(50);
   let panes = $state<HTMLElement>();
@@ -33,10 +38,15 @@
   }
 
   function key(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || opening) return;
+    if (!(event.metaKey || event.ctrlKey) || opening || settings) return;
     const typing = (event.target as HTMLElement).matches("input, textarea");
     const pressed = event.key.toLowerCase();
-    if (pressed === "f") {
+    if (pressed === "o") {
+      event.preventDefault();
+      add();
+    } else if (!editor.id) {
+      return;
+    } else if (pressed === "f") {
       event.preventDefault();
       editor.panel = "find";
     } else if (pressed === "z" && !typing) {
@@ -65,6 +75,7 @@
 <div class="app">
   <header>
     <strong>OCRLLM</strong>
+    <button class="open" onclick={() => add()}>Open file…</button>
     <span class="name">{editor.doc?.name ?? ""}</span>
     {#if busy}
       <button onclick={() => editor.setPaused(!editor.paused)}>
@@ -73,12 +84,22 @@
     {/if}
     <button disabled={!editor.doc} onclick={() => editor.step(true)}>Undo</button>
     <button disabled={!editor.doc} onclick={() => editor.step(false)}>Redo</button>
-    <button aria-pressed={editor.panel === "find"} onclick={() => toggle("find")}>Find</button>
-    <button aria-pressed={editor.panel === "chat"} onclick={() => toggle("chat")}>Chat</button>
+    <button disabled={!editor.doc} aria-pressed={editor.panel === "find"} onclick={() => toggle("find")}>
+      Find
+    </button>
+    <button disabled={!editor.doc} aria-pressed={editor.panel === "chat"} onclick={() => toggle("chat")}>
+      Chat
+    </button>
+    <button onclick={() => (settings = true)}>Settings</button>
   </header>
-  <main class={{ wide: editor.panel }}>
-    <Sidebar add={() => add()} />
-    {#if editor.doc}
+  <Tabs />
+  {#if !editor.doc}
+    <Library add={() => add()} />
+  {:else if editor.doc.prepare}
+    <Preparing doc={editor.doc} />
+  {:else}
+    <main class={{ wide: editor.panel }}>
+      <Sidebar />
       <div class="panes" bind:this={panes} style:--share="{share}%">
         <ScanPane />
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
@@ -97,15 +118,9 @@
         ></div>
         <TextPane />
       </div>
-    {:else}
-      <div class="welcome">
-        <h1>Open a PDF or a picture to start</h1>
-        <p>Drop a file here, or choose one.</p>
-        <button class="main" onclick={() => add()}>Open file…</button>
-      </div>
-    {/if}
-    {#if editor.panel === "chat"}<ChatPanel />{:else if editor.panel === "find"}<FindPanel />{/if}
-  </main>
+      {#if editor.panel === "chat"}<ChatPanel />{:else if editor.panel === "find"}<FindPanel />{/if}
+    </main>
+  {/if}
   {#if !editor.connected}
     <div class="notice bad" role="alert">The connection to the backend was lost. Trying again…</div>
   {:else if editor.notice}
@@ -113,12 +128,14 @@
   {/if}
 </div>
 
+{#if settings}<SettingsDialog close={() => (settings = false)} />{/if}
 {#if opening}<OpenDialog file={dropped} close={() => (opening = false)} />{/if}
 
 <style>
   .app {
     display: grid;
-    grid-template-rows: 44px minmax(0, 1fr);
+    grid-template-rows: 40px auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     height: 100%;
   }
 
@@ -154,6 +171,14 @@
     background: var(--side);
   }
 
+  header .open {
+    background: var(--green);
+  }
+
+  header .open:hover:not(:disabled) {
+    background: var(--green-dark);
+  }
+
   header button[aria-pressed="true"] {
     background: var(--green);
   }
@@ -161,6 +186,7 @@
   main {
     display: grid;
     grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     min-height: 0;
   }
 
@@ -189,16 +215,6 @@
 
   .divider:hover {
     background: var(--green);
-  }
-
-  .welcome {
-    place-self: center;
-    text-align: center;
-  }
-
-  h1 {
-    font-size: 24px;
-    font-weight: 600;
   }
 
   .notice {

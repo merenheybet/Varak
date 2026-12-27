@@ -12,6 +12,8 @@ export type Anchor = Schemas["Anchor"];
 export type Place = Schemas["Place"];
 export type ServerEvent = Schemas["Event"];
 export type Language = Doc["language"];
+export type Helper = Doc["reader"];
+export type Settings = Schemas["Settings"];
 
 export class ApiError extends Error {
   constructor(
@@ -51,20 +53,25 @@ const json = async <T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   documents: () => json<Doc[]>("GET", "/documents"),
   document: (id: string) => json<Doc>("GET", `/documents/${id}`),
-  add(file: File, language: Language, handwritten: boolean) {
+  add(
+    file: File,
+    choice: { language: Language; handwritten: boolean; prepare: boolean; reader: Helper },
+  ) {
     const form = new FormData();
     form.append("file", file);
-    form.append("language", language);
-    form.append("handwritten", String(handwritten));
+    for (const [name, value] of Object.entries(choice)) form.append(name, String(value));
     return json<Doc>("POST", "/documents", form);
   },
+  setPrepare: (id: string, prepare: boolean) =>
+    json<Doc>("PATCH", `/documents/${id}`, { prepare }),
+  readAll: (id: string) => call("POST", `/documents/${id}/ocr`),
   remove: (id: string) => call("DELETE", `/documents/${id}`),
   page: (id: string, number: number) =>
     json<Page>("GET", `/documents/${id}/pages/${number}`),
   image: async (id: string, number: number, width: number) =>
     (await call("GET", `/documents/${id}/pages/${number}/image?width=${width}`)).blob(),
-  readAgain: (id: string, number: number) =>
-    call("POST", `/documents/${id}/pages/${number}/ocr`),
+  readAgain: (id: string, number: number, reader: Helper | null = null) =>
+    call("POST", `/documents/${id}/pages/${number}/ocr`, { reader }),
   viewed: (document: string, number: number) =>
     call("PUT", "/viewed", { document, number }),
   queue: () => json<{ paused: boolean }>("GET", "/queue"),
@@ -73,10 +80,11 @@ export const api = {
     json<Page>("PATCH", `/lines/${line}`, { text, expected }),
   search: (id: string, query: string) =>
     json<Match[]>("POST", `/documents/${id}/search`, { query }),
-  replace: (id: string, replacement: string, places: Place[]) =>
+  replace: (id: string, replacement: string, places: Place[], later: string | null) =>
     json<Schemas["Changed"]>("POST", `/documents/${id}/replace`, {
       replacement,
       places,
+      later,
     }),
   undo: (id: string) => json<Schemas["Step"]>("POST", `/documents/${id}/undo`),
   redo: (id: string) => json<Schemas["Step"]>("POST", `/documents/${id}/redo`),
@@ -84,10 +92,18 @@ export const api = {
   ask: (id: string, ask: Schemas["Ask"]) =>
     json<Message>("POST", `/documents/${id}/messages`, ask),
   clearMessages: (id: string) => call("DELETE", `/documents/${id}/messages`),
-  apply: (message: number, matches: number[]) =>
-    json<Message>("POST", `/messages/${message}/apply`, { matches }),
+  apply: (message: number, matches: number[], later: boolean) =>
+    json<Message>("POST", `/messages/${message}/apply`, { matches, later }),
   reject: (message: number) => json<Message>("POST", `/messages/${message}/reject`),
+  assistant: () => json<Schemas["AssistantState"]>("GET", "/assistant"),
   prepare: () => call("POST", "/assistant/prepare"),
+  settings: () => json<Settings>("GET", "/settings"),
+  setServer: (change: Schemas["ServerChange"]) =>
+    json<Settings>("PUT", "/settings/server", change),
+  setClaude: (change: Schemas["ClaudeChange"]) =>
+    json<Settings>("PUT", "/settings/claude", change),
+  test: (name: "server" | "claude") =>
+    json<Schemas["TestResult"]>("POST", `/settings/${name}/test`),
 };
 
 /** Calls onEvent for every server event, and reconnects for as long as needed. */

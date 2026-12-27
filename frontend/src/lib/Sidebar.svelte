@@ -1,48 +1,19 @@
 <script lang="ts">
-  import { api } from "./api";
   import { editor } from "./editor.svelte";
 
-  let { add }: { add: () => void } = $props();
-
-  let sure = $state<string | null>(null);
-
-  function remove(id: string) {
-    // A second click confirms.
-    if (sure !== id) {
-      sure = id;
-      setTimeout(() => (sure = null), 3000);
-      return;
-    }
-    sure = null;
-    void editor.try(() => api.remove(id));
-  }
-
   const marks = { queued: "·", running: "◌", done: "", failed: "!", cancelled: "–" };
+  const done = $derived(editor.doc?.pages.filter((p) => p.status === "done").length ?? 0);
 </script>
 
-<nav aria-label="Documents and pages">
-  <button class="add" onclick={add}>Open file…</button>
-  <h2>Documents</h2>
-  <ul class="docs">
-    {#each editor.docs as doc (doc.id)}
-      {@const done = doc.pages.filter((p) => p.status === "done").length}
-      <li class={{ active: doc.id === editor.id }}>
-        <button class="plain" onclick={() => editor.open(doc.id)} title={doc.name}>
-          {doc.name}
-          {#if done < doc.pages.length}<small>{done} of {doc.pages.length} read</small>{/if}
-        </button>
-        <button
-          class={["plain", "remove", sure === doc.id && "sure"]}
-          onclick={() => remove(doc.id)}
-          aria-label="Delete {doc.name}"
-        >
-          {sure === doc.id ? "Delete?" : "✕"}
-        </button>
-      </li>
-    {/each}
-  </ul>
+<nav aria-label="Pages">
   {#if editor.doc}
     <h2>Pages</h2>
+    {#if done < editor.doc.pages.length}
+      <div class="status">
+        <progress max={editor.doc.pages.length} value={done}></progress>
+        {done}/{editor.doc.pages.length} read
+      </div>
+    {/if}
     <ul class="pages">
       {#each editor.doc.pages as page (page.number)}
         <li class={{ active: page.number === editor.page }}>
@@ -68,17 +39,6 @@
     color: var(--side-text);
   }
 
-  .add {
-    margin: 10px;
-    background: var(--green);
-    border-color: var(--green);
-    color: #fff;
-  }
-
-  .add:hover:not(:disabled) {
-    background: var(--green-dark);
-  }
-
   h2 {
     margin: 0;
     padding: 6px 12px;
@@ -94,27 +54,15 @@
     overflow-y: auto;
   }
 
-  .docs {
-    max-height: 40%;
-    flex: none;
+  .status {
+    padding: 8px 12px 2px;
+    font-size: 12px;
   }
 
-  .docs li {
-    display: flex;
-  }
-
-  .docs li > button:first-child {
-    flex: 1;
-    min-width: 0;
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  small {
+  progress {
     display: block;
-    opacity: 0.7;
+    width: 100%;
+    accent-color: var(--green);
   }
 
   .plain {
@@ -123,20 +71,6 @@
 
   li button.plain:hover:not(:disabled) {
     background: rgb(255 255 255 / 12%);
-  }
-
-  .remove {
-    opacity: 0;
-  }
-
-  li:hover .remove,
-  .remove:focus-visible,
-  .sure {
-    opacity: 1;
-  }
-
-  .sure {
-    background: var(--danger);
   }
 
   .active {

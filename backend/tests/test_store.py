@@ -77,6 +77,8 @@ def test_viewed_page_goes_first_and_interrupted_work_restarts(store, document, t
     assert page["number"] == 2
     store.set_status(page["id"], "running")
     assert store.next_page((document, 2))["number"] == 3
+    # A page number says nothing about the other documents.
+    assert store.next_page(("another", 3))["number"] == 1
     again = Store(tmp_path / "test.db")
     assert again.next_page((document, 2))["number"] == 2
     again.close()
