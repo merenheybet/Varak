@@ -1,5 +1,5 @@
 """Command line: check, draft, ocr, correct, report, record, history,
-accel, visual, forget."""
+accel, visual, approaches, forget."""
 
 import argparse
 import datetime
@@ -12,11 +12,13 @@ import time
 from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 
 import psutil
 
-from ocrbench import accel, correct, evaluate, history, requests, visual
-from ocrllm.ocr.engines import ENGINES
+from ocrbench import accel, approaches, correct, evaluate, history, requests, visual
+from ocrllm.ocr import straight
+from ocrllm.ocr.engines import ENGINES, PaddleEngine
 from ocrllm.ocr.llama import LlamaServer
 from ocrllm.ocr.models import MODELS
 from ocrbench.pages import load_image, load_manifest
@@ -290,6 +292,78 @@ def run_visual(pages, model: str, count: int) -> None:
     print(table(f"{head}|Seconds per line|Failed".split("|"), rows))
 
 
+def run_approaches(pages, model: str) -> None:
+    """Runs OCR and both corrections. The one-pass texts come from saved results."""
+    whole = load("ocr", f"{model}-page")["pages"]
+    done = load("approaches", model)["pages"] if model in names("approaches") else {}
+    engines = {version: PaddleEngine(version) for version in (5, 6)}
+    server = LlamaServer(*MODELS[f"{model}-vision"].fetch())
+    writer = SimpleNamespace(ask=lambda prompt, schema: server.ask(prompt, None, schema))
+    try:
+        for page in pages:
+            if not page.truth_text() or page.id in done or page.id not in whole:
+                continue
+            start = time.perf_counter()
+            image = load_image(page)
+            engine = engines[approaches.reader(page.language, page.kind)]
+            angle = straight.find_angle(image, engines[5].loaded, page.script)
+            image = straight.turn(image, angle)
+            script = page.script if engine.supports(page.script) else "latin"
+            found = [x for x in engine.read(image, script) if x.text.strip()]
+            read = time.perf_counter() - start
+            before = [x.text for x in found]
+            text = ask_for_edits(writer, before)
+            checked, times, failed = list(before), 0.0, 0
+            doubtful = [
+                i
+                for i, x in enumerate(found)
+                if (x.confidence or 0) < approaches.DOUBTFUL
+            ]
+            for index in doubtful:
+                answer = visual.check_line(server, image, asdict(found[index]), True)
+                times += answer["seconds"]
+                failed += answer["error"] is not None
+                checked[index] = approaches.accept(before[index], answer["text"])
+            done[page.id] = {
+                "ocr": {"lines": before, "seconds": read},
+                "text": {
+                    "lines": text["after"],
+                    "seconds": read + sum(text["times"]),
+                    "invalid": text["invalid"],
+                },
+                "scan": {
+                    "lines": checked,
+                    "seconds": read + times,
+                    "doubtful": len(doubtful),
+                    "failed": failed,
+                },
+                "llm": {
+                    "lines": [x["text"] for x in whole[page.id]["lines"]],
+                    "seconds": whole[page.id]["seconds"],
+                },
+            }
+            save("approaches", model, {"pages": done}, True)
+            scores = approaches.score(page, done[page.id])
+            shown = "  ".join(f"{k} {v['cer']:.1%} {v['seconds']:.0f}s" for k, v in scores.items())
+            print(f"{page.id}: {shown}  ({len(doubtful)} of {len(found)} checked)", flush=True)
+    finally:
+        server.close()
+    rows = [
+        [
+            row["language"],
+            row["kind"],
+            approaches.NAMES[row["approach"]],
+            str(row["pages"]),
+            *(f"{row[k]:.1%}" for k in ("cer", "worst", "bag_error", "lost", "added")),
+            f"{row['seconds']:.0f}",
+            str(row["best"]),
+        ]
+        for row in approaches.summary(pages, done)
+    ]
+    head = "Language|Kind|Approach|Pages|Errors|Worst|Any order|Lost|Added|Seconds|Best on"
+    print(table(head.split("|"), rows))
+
+
 def table(headers: list[str], rows: list[list[str]]) -> str:
     lines = [headers, ["---"] * len(headers), *rows]
     return "\n".join("| " + " | ".join(row) + " |" for row in lines)
@@ -480,6 +554,8 @@ def main() -> None:
     look = commands.add_parser("visual")
     look.add_argument("model", choices=MODELS)
     look.add_argument("--count", type=int, default=4)
+    several = commands.add_parser("approaches")
+    several.add_argument("model", choices=["qwen"], default="qwen", nargs="?")
     record = commands.add_parser("record")
     record.add_argument("version")
     record.add_argument("note")
@@ -521,6 +597,8 @@ def main() -> None:
         run_correct(pages, args.runtime, args.source)
     elif args.command == "visual":
         run_visual(pages, args.model, args.count)
+    elif args.command == "approaches":
+        run_approaches(pages, args.model)
     elif args.command == "accel":
         run_accel(pages, args.runtimes, args.rounds)
     elif args.command == "record":
