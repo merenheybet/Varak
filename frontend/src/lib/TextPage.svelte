@@ -211,9 +211,9 @@
           {@const line = byId.get(id)}
           {#if line}
             {@const joins = line.joins_next && index < ids.length - 1}
-            <LineText {line} dropHyphen={joins} />{joins ||
+            <LineText {line} dropHyphen={joins && !line.keeps_hyphen} />{joins ||
             index === ids.length - 1 ||
-            (doc && editor.doc?.language === "ja")
+            /[\u3040-\u30ff\u3400-\u9fff。、」]$/.test(line.text)
               ? ""
               : " "}
           {/if}

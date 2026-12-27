@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -10,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ocrllm.roles import mark, offset, printed_number, stuck_number
+from ocrllm.search import Conflict
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -59,16 +61,12 @@ _ADDED = {
         "prepare": "INTEGER NOT NULL DEFAULT 0",
         "reader": "TEXT NOT NULL DEFAULT 'local'",
     },
-    "pages": {"reader": "TEXT"},
+    "pages": {"reader": "TEXT", "angle": "REAL NOT NULL DEFAULT 0"},
     "lines": {"marks": "TEXT"},
 }
 
 
 class Missing(LookupError):
-    pass
-
-
-class Conflict(ValueError):
     pass
 
 
@@ -155,7 +153,7 @@ class Store:
         document["handwritten"] = bool(document["handwritten"])
         document["prepare"] = bool(document["prepare"])
         document["pages"] = self._all(
-            "SELECT number, aspect, status, error, engine, seconds FROM pages"
+            "SELECT number, aspect, angle, status, error, engine, seconds FROM pages"
             " WHERE document_id = ? ORDER BY number",
             document["id"],
         )
@@ -175,6 +173,30 @@ class Store:
         return self._one(
             "SELECT * FROM pages WHERE document_id = ? AND number = ?", document, number
         )
+
+    def set_shape(self, page_id: int, angle: float, aspect: float) -> None:
+        """Notes how far the page is turned to stand upright, and its shape then."""
+        with self._write() as db:
+            db.execute(
+                "UPDATE pages SET angle = ?, aspect = ? WHERE id = ?",
+                (angle, aspect, page_id),
+            )
+
+    def has_edits(self, page_id: int) -> bool:
+        return bool(
+            self._all("SELECT 1 FROM lines WHERE page_id = ? AND edited LIMIT 1", page_id)
+        )
+
+    def occurs(self, document: str, word: str) -> bool:
+        """Whether the word stands in one piece anywhere in the document."""
+        pattern = re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])", re.IGNORECASE)
+        rows = self._all(
+            "SELECT l.text FROM lines l JOIN pages p ON p.id = l.page_id"
+            " WHERE p.document_id = ? AND l.text LIKE ? LIMIT 50",
+            document,
+            f"%{word}%",
+        )
+        return any(pattern.search(row["text"]) for row in rows)
 
     # What the app remembers between two starts
 

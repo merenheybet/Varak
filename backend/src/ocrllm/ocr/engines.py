@@ -12,6 +12,7 @@ from ocrllm.ocr.align import align
 from ocrllm.ocr.ink import ink_box, ink_of
 from ocrllm.ocr.layout import reading_order
 from ocrllm.ocr.llama import LlamaServer
+from ocrllm.ocr.scripts import MIXED, main_script
 from ocrllm.ocr.text import normalize
 from ocrllm.ocr.models import MODELS
 from ocrllm.ocr.nemotron import NemotronEngine
@@ -46,7 +47,7 @@ class PaddleEngine:
     def supports(self, script: str) -> bool:
         return script in self.languages
 
-    def read(self, image: Image.Image, script: str) -> list[Line]:
+    def loaded(self, script: str) -> RapidOCR:
         if script not in self._loaded:
             v5 = self._version == 5
             self._loaded[script] = RapidOCR(
@@ -59,7 +60,38 @@ class PaddleEngine:
                     "Rec.model_type": ModelType.MOBILE if v5 else ModelType.MEDIUM,
                 }
             )
-        result = self._loaded[script](np.asarray(image)[:, :, ::-1])
+        return self._loaded[script]
+
+    def find(self, image: Image.Image) -> tuple[list, list[np.ndarray]]:
+        """The places of all lines, and a level picture of each."""
+        engine = self.loaded("latin")
+        pixels = np.asarray(image)[:, :, ::-1]
+        found = engine(pixels, use_det=True, use_cls=False, use_rec=False)
+        if found.boxes is None:
+            return [], []
+        size = np.array([image.width, image.height])
+        pieces = engine.crop_text_regions(pixels, found.boxes)
+        return [(box / size).tolist() for box in found.boxes], pieces
+
+    def recognise(
+        self, pieces: list[np.ndarray], script: str
+    ) -> list[tuple[str, float]]:
+        """Text and confidence of each piece."""
+        if not pieces:
+            return []
+        result = self.loaded(script).recognize_txt(pieces)
+        return [
+            (text, float(score))
+            for text, score in zip(result.txts, result.scores, strict=True)
+        ]
+
+    def read(self, image: Image.Image, script: str) -> list[Line]:
+        # RapidOCR keeps the choices of its last call unless all of them are given.
+        # Its check for single lines that are upside down (cls) turns many good lines,
+        # in Greek and old German print above all. straight.py turns whole pages instead.
+        result = self.loaded(script)(
+            np.asarray(image)[:, :, ::-1], use_det=True, use_cls=False, use_rec=True
+        )
         if result.boxes is None or result.txts is None:
             return []
         size = np.array([image.width, image.height])
@@ -189,13 +221,20 @@ class PlacedEngine:
     def __init__(self, reader, finder: PaddleEngine):
         self._reader = reader
         self._finder = finder
+        self._other: PaddleEngine | None = None
 
     def supports(self, script: str) -> bool:
         return self._reader.supports(script) and self._finder.supports(script)
 
     def read(self, image: Image.Image, script: str) -> list[Line]:
-        found = self._finder.read(image, script)
         text = "\n".join(line.text for line in self._reader.read(image, script))
+        finder = self._finder
+        if script == MIXED:
+            # What was read tells which alphabet the lines have to be found in.
+            script = main_script([text])
+            if not finder.supports(script):
+                finder = self._other = self._other or PaddleEngine(5)
+        found = finder.read(image, script)
         if not found:
             # No line was found at all, so the whole page is the best place we have.
             page = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
@@ -206,6 +245,8 @@ class PlacedEngine:
     def close(self) -> None:
         self._reader.close()
         self._finder.close()
+        if self._other:
+            self._other.close()
 
 
 ENGINES = {

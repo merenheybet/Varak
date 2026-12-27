@@ -1,5 +1,6 @@
 """Turns PDF pages and image files into pictures."""
 
+import threading
 from pathlib import Path
 
 import pypdfium2
@@ -8,10 +9,15 @@ from PIL import Image, ImageOps
 MAX_SIDE = 3500  # Pixels. Phone scans can claim a paper size of over half a metre.
 
 
+# PDFium crashes the whole program if two threads use it at the same time, even for
+# different files.
+_PDF = threading.Lock()
+
+
 def page_aspects(file: Path) -> list[float]:
     """Width divided by height of each page, without drawing the pages."""
     if file.suffix.lower() == ".pdf":
-        with pypdfium2.PdfDocument(file) as pdf:
+        with _PDF, pypdfium2.PdfDocument(file) as pdf:
             sizes = [pdf.get_page_size(index) for index in range(len(pdf))]
         return [width / height for width, height in sizes]
     with Image.open(file) as image:
@@ -25,13 +31,24 @@ def page_aspects(file: Path) -> list[float]:
         return result
 
 
+def unlock(file: Path, password: str) -> None:
+    """Replaces a protected PDF by a copy that needs no password."""
+    if file.suffix.lower() != ".pdf":
+        return
+    copy = file.with_suffix(".unlocked")
+    with _PDF, pypdfium2.PdfDocument(file, password=password) as pdf:
+        pdf.save(copy, flags=pypdfium2.raw.FPDF_REMOVE_SECURITY)
+    copy.replace(file)
+
+
 def load_page(file: Path, number: int = 1) -> Image.Image:
     """number counts from 1."""
     if file.suffix.lower() == ".pdf":
-        with pypdfium2.PdfDocument(file) as pdf:
+        with _PDF, pypdfium2.PdfDocument(file) as pdf:
             sheet = pdf[number - 1]
             scale = min(300 / 72, MAX_SIDE / max(sheet.get_size()))
-            return sheet.render(scale=scale).to_pil().convert("RGB")
+            # A copy, because the drawn page belongs to PDFium.
+            return sheet.render(scale=scale).to_pil().convert("RGB").copy()
     with Image.open(file) as image:
         if number > 1:
             image.seek(number - 1)

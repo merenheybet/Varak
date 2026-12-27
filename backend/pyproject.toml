@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pypdf>=6", "pytest>=8"]
 # The chat model on the Neural Engine. Needs macOS 27 and an Apple chip.
 neural = [
   "litert-lm-nightly==0.22.0.dev20261223",

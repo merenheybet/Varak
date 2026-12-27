@@ -10,8 +10,9 @@ from pathlib import Path
 
 from ocrllm.ocr.engines import crop
 from ocrllm.ocr.images import load_page
+from ocrllm.ocr.straight import turn
 from ocrllm.remote import RemoteError, flat_schema
-from ocrllm.search import find
+from ocrllm.search import as_place, find_in, replacements
 from ocrllm.store import Conflict, Missing, Store
 
 ACTIONS = (
@@ -414,11 +415,7 @@ class Assistant:
         }
 
     def _matches(self, document: str, query: str) -> list[dict]:
-        return [
-            self._place({"start": m.start, "end": m.end}, line) | {"exact": m.exact}
-            for line in self._store.text_lines(document)
-            for m in find(line["text"], query)
-        ]
+        return find_in(self._store.text_lines(document), query)
 
     def _replace(self, document, query, new, auto, reply) -> None:
         if not query.strip():
@@ -458,7 +455,8 @@ class Assistant:
     def _fix(self, model, document, anchor, auto, reply) -> None:
         line = self._store.line(anchor["line"])
         source = self._store.document(document)
-        page = load_page(self._files / source["file"], line["page"])
+        angle = self._store.page(document, line["page"])["angle"]
+        page = turn(load_page(self._files / source["file"], line["page"]), angle)
         prompt = LINE_PROMPT + json.dumps(line["text"], ensure_ascii=False)
         answer = model.ask(prompt, crop(page, line["polygon"]), LINE_SCHEMA)
         new = " ".join(json.loads(answer)["text"].split())
@@ -502,7 +500,7 @@ class Assistant:
             raise Conflict("choose at least one of the matches")
         picked = [matches[i] for i in sorted(set(chosen))]
         texts = replacements(
-            [m | {"found": m["text"][m["start"] : m["end"]]} for m in picked],
+            [as_place(m) for m in picked],
             new,
             lambda line: self._store.line(line)["text"],
         )
@@ -554,28 +552,6 @@ def _pages(matches: list[dict]) -> str:
 
 def _unread(read: int, total: int) -> str:
     return f"I can only see the {read} of {total} pages that are read so far."
-
-
-def replacements(
-    places: list[dict], new: str, text_of: Callable[[int], str]
-) -> dict[int, tuple[str, str]]:
-    """Works out the new text of each line, and refuses places that no longer fit."""
-    by_line: dict[int, list[dict]] = {}
-    for place in places:
-        by_line.setdefault(place["line"], []).append(place)
-    texts = {}
-    for line, found in by_line.items():
-        old = text = text_of(line)
-        limit = len(old)
-        for place in sorted(found, key=lambda p: p["start"], reverse=True):
-            if not 0 <= place["start"] < place["end"] <= limit:
-                raise Conflict("two of these places overlap, or do not exist")
-            if old[place["start"] : place["end"]] != place["found"]:
-                raise Conflict("the text has changed in the meantime")
-            text = text[: place["start"]] + new + text[place["end"] :]
-            limit = place["start"]
-        texts[line] = (old, " ".join(text.split()))
-    return texts
 
 
 class Loaded:

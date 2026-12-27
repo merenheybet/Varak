@@ -40,8 +40,18 @@
 
   async function replace() {
     const places = chosen.map((i) => {
-      const { line, start, end, text } = matches[i]!;
-      return { line, start, end, found: cut(text, start, end) };
+      const { line, start, end, text, rest } = matches[i]!;
+      return {
+        line,
+        start,
+        end,
+        found: cut(text, start, end),
+        rest: rest && {
+          line: rest.line,
+          end: rest.end,
+          found: cut(rest.text, 0, rest.end),
+        },
+      };
     });
     if (await editor.replace(replacement, places, later && unread ? query : null)) {
       editor.say(`Changed ${places.length} ${places.length === 1 ? "place" : "places"}`);

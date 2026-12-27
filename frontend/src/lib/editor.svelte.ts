@@ -244,13 +244,14 @@ class Editor {
       return;
     }
     if (event.type === "page" && event.document && event.number && event.status) {
-      const { document, number, status, seconds = null } = event;
+      const { document, number, status, seconds = null, angle, aspect } = event;
+      const shape = angle != null && aspect != null ? { angle, aspect } : {};
       this.docs = this.docs.map((d) =>
         d.id !== document
           ? d
           : {
               ...d,
-              pages: d.pages.map((p) => (p.number === number ? { ...p, status, seconds } : p)),
+              pages: d.pages.map((p) => (p.number === number ? { ...p, status, seconds, ...shape } : p)),
             },
       );
       const doc = this.docs.find((d) => d.id === document);
@@ -277,13 +278,21 @@ class Editor {
 
   async add(
     file: File,
-    choice: { language: Language; handwritten: boolean; prepare: boolean; reader: Helper },
-  ): Promise<boolean> {
-    const doc = await this.try(() => api.add(file, choice));
-    if (!doc) return false;
+    choice: Parameters<typeof api.add>[1],
+  ): Promise<"opened" | "failed" | "locked"> {
+    let locked = false;
+    const doc = await this.try(async () => {
+      try {
+        return await api.add(file, choice);
+      } catch (problem) {
+        locked = problem instanceof ApiError && problem.status === 423;
+        throw problem;
+      }
+    });
+    if (!doc) return locked ? "locked" : "failed";
     if (!this.docs.some((d) => d.id === doc.id)) this.docs = [doc, ...this.docs];
     this.open(doc.id);
-    return true;
+    return "opened";
   }
 
   async edit(line: Line, text: string): Promise<void> {

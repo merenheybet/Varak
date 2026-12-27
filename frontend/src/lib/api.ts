@@ -55,7 +55,13 @@ export const api = {
   document: (id: string) => json<Doc>("GET", `/documents/${id}`),
   add(
     file: File,
-    choice: { language: Language; handwritten: boolean; prepare: boolean; reader: Helper },
+    choice: {
+      language: Language;
+      handwritten: boolean;
+      prepare: boolean;
+      reader: Helper;
+      password: string;
+    },
   ) {
     const form = new FormData();
     form.append("file", file);
@@ -68,8 +74,11 @@ export const api = {
   remove: (id: string) => call("DELETE", `/documents/${id}`),
   page: (id: string, number: number) =>
     json<Page>("GET", `/documents/${id}/pages/${number}`),
-  image: async (id: string, number: number, width: number) =>
-    (await call("GET", `/documents/${id}/pages/${number}/image?width=${width}`)).blob(),
+  /** angle only keeps the browser from showing an older picture of a turned page. */
+  image: async (id: string, number: number, width: number, angle: number) =>
+    (
+      await call("GET", `/documents/${id}/pages/${number}/image?width=${width}&turned=${angle}`)
+    ).blob(),
   readAgain: (id: string, number: number, reader: Helper | null = null) =>
     call("POST", `/documents/${id}/pages/${number}/ocr`, { reader }),
   viewed: (document: string, number: number) =>

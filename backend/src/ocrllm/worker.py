@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from ocrllm.search import find
+from ocrllm.search import as_place, find_in, replacements
 
 LANGUAGES = {
     "en": "latin",
@@ -15,6 +15,8 @@ LANGUAGES = {
     "el": "greek",
     "ar": "arabic",
     "ja": "japanese",
+    # Not chosen, or several languages in one document.
+    "auto": "mixed",
 }
 
 
@@ -23,8 +25,10 @@ def choose_engine(language: str, handwritten: bool) -> str:
     script = LANGUAGES[language]
     if script == "arabic":
         return "nuqta-placed"
-    if handwritten and script == "latin":
+    if handwritten and script in ("latin", "mixed"):
         return "qwen-placed"
+    if script == "mixed":
+        return "mixed"
     return "ppocr6" if language in ("tr", "ja") else "ppocr5"
 
 
@@ -36,6 +40,8 @@ class Task:
     engine: str
     # How to connect to a helper outside this computer, if one reads this page.
     remote: dict | None = None
+    # How far to turn the page. None finds it out.
+    angle: float | None = None
 
 
 def _direction(polygon: list, script: str, aspect: float) -> str:
@@ -48,20 +54,27 @@ def _direction(polygon: list, script: str, aspect: float) -> str:
 
 def _build(task: Task):
     from ocrllm.ocr.engines import ENGINES, PaddleEngine, PlacedEngine
+    from ocrllm.ocr.mixed import MixedEngine
     from ocrllm.remote import RemoteReader
 
+    if not task.remote and task.engine == "mixed":
+        return MixedEngine()
     if not task.remote:
         return ENGINES[task.engine]()
-    better = LANGUAGES[task.language] in ("latin", "japanese")
+    better = LANGUAGES[task.language] in ("latin", "japanese", "mixed")
     return PlacedEngine(RemoteReader(task.remote), PaddleEngine(6 if better else 5))
 
 
 def _serve(pipe) -> None:
+    from ocrllm.ocr.engines import PaddleEngine
     from ocrllm.ocr.images import load_page
     from ocrllm.ocr.ink import ink_of, letter_scale, word_marks
+    from ocrllm.ocr.scripts import line_script, main_script
+    from ocrllm.ocr.straight import find_angle, turn
     from ocrllm.remote import RemoteError
 
     name, engine = None, None
+    level = PaddleEngine(5)
     try:
         while True:
             task = pipe.recv()
@@ -75,15 +88,22 @@ def _serve(pipe) -> None:
                     name = wanted
                 script = LANGUAGES[task.language]
                 image = load_page(task.file, task.number)
+                angle = task.angle
+                if angle is None:
+                    angle = find_angle(image, level.loaded, script)
+                image = turn(image, angle)
                 aspect = image.width / image.height
                 found = [x for x in engine.read(image, script) if x.text.strip()]
                 ink, scale = ink_of(image), letter_scale(found, aspect)
+                if script == "mixed":
+                    script = main_script([line.text for line in found])
                 lines = []
                 for line in found:
-                    direction = _direction(line.polygon, script, aspect)
+                    own = line_script(line.text, script)
+                    direction = _direction(line.polygon, own, aspect)
                     vertical = direction == "vertical"
                     marks = word_marks(
-                        ink, line.polygon, line.text, script, vertical, scale
+                        ink, line.polygon, line.text, own, vertical, scale
                     )
                     lines.append(
                         {
@@ -94,7 +114,7 @@ def _serve(pipe) -> None:
                             "marks": marks,
                         }
                     )
-                pipe.send(("lines", lines))
+                pipe.send(("page", {"lines": lines, "angle": angle, "aspect": aspect}))
             except Exception as problem:
                 known = isinstance(problem, RemoteError)
                 text = str(problem) if known else f"{type(problem).__name__}: {problem}"
@@ -123,7 +143,8 @@ class OcrProcess:
         if self._engine == "qwen-placed":
             self.close()
 
-    def read(self, task: Task) -> list[dict]:
+    def read(self, task: Task) -> dict:
+        """Returns the lines, how far the page was turned, and its new shape."""
         with self._lock:
             if self._timer:
                 self._timer.cancel()
@@ -211,27 +232,31 @@ class Queue:
     def _apply_rules(self, page: dict) -> None:
         """Makes the changes that were asked for before this page had been read."""
         for rule in self._store.rules(page["document_id"]):
-            texts = {}
-            for line in self._store.lines(page["id"]):
-                new = line["text"]
-                for match in reversed(find(new, rule["find"])):
-                    if match.exact and not line["edited"]:
-                        new = new[: match.start] + rule["replacement"] + new[match.end :]
-                if new != line["text"]:
-                    texts[line["id"]] = (line["text"], new)
+            lines = [
+                line | {"page": page["number"]}
+                for line in self._store.lines(page["id"])
+                if line["role"] == "text" and not line["edited"]
+            ]
+            places = [
+                as_place(match)
+                for match in find_in(lines, rule["find"])
+                if match["exact"]
+            ]
+            known = {line["id"]: line["text"] for line in lines}
+            texts = replacements(places, rule["replacement"], known.__getitem__)
             if texts:
                 self._store.extend_change(rule["change_id"], texts)
 
     def read_page(self, page: dict) -> None:
-        def report(status: str, seconds: float | None = None) -> None:
+        def report(status: str, **more: float) -> None:
             self._report(
                 {
                     "type": "page",
                     "document": page["document_id"],
                     "number": page["number"],
                     "status": status,
-                    "seconds": seconds,
                 }
+                | more
             )
 
         engine = choose_engine(page["language"], bool(page["handwritten"]))
@@ -248,14 +273,18 @@ class Queue:
                 page["language"],
                 engine,
                 self._remote(engine) if page["helper"] != "local" else None,
+                # Lines the user has corrected must stay where they are.
+                page["angle"] if self._store.has_edits(page["id"]) else None,
             )
-            lines = self._read(task)
-            self._store.replace_lines(page["id"], lines)
+            result = self._read(task)
+            self._store.set_shape(page["id"], result["angle"], result["aspect"])
+            self._store.replace_lines(page["id"], result["lines"])
             self._store.settle_page_numbers(page["document_id"])
             self._apply_rules(page)
             seconds = time.perf_counter() - start
             self._store.set_status(page["id"], "done", seconds=seconds)
-            report("done", seconds)
+            shape = {"angle": result["angle"], "aspect": result["aspect"]}
+            report("done", seconds=seconds, **shape)
         except Exception as problem:
             # The document may have been deleted while it was being read.
             self._store.set_status(page["id"], "failed", error=str(problem))

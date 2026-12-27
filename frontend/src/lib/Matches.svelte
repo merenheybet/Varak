@@ -24,7 +24,10 @@
 
   /** Splits a match so that only the letters that change are marked. */
   function parts(match: Match) {
-    const old = [...cut(match.text, match.start, match.end)];
+    // A match can go on in the next line, which is then shown behind it.
+    const text = match.rest ? `${match.text} ${match.rest.text}` : match.text;
+    const end = match.rest ? match.end + 1 + match.rest.end : match.end;
+    const old = [...cut(text, match.start, end)];
     const now = [...(replacement ?? "")];
     let first = 0;
     let last = 0;
@@ -36,9 +39,9 @@
       while (first > 0 && old[first - 1] !== " ") first--;
       while (last > 0 && old.at(-last) !== " ") last--;
     }
-    const before = cut(match.text, 0, match.start) + old.slice(0, first).join("");
+    const before = cut(text, 0, match.start) + old.slice(0, first).join("");
     const after =
-      old.slice(old.length - last).join("") + cut(match.text, match.end, Infinity);
+      old.slice(old.length - last).join("") + cut(text, end, Infinity);
     return {
       before: before.length > 28 ? `…${[...before].slice(-26).join("")}` : before,
       old: old.slice(first, old.length - last).join(""),

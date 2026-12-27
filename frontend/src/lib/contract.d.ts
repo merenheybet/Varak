@@ -14,7 +14,10 @@ export interface paths {
         /** List Documents */
         get: operations["list_documents_api_v1_documents_get"];
         put?: never;
-        /** Add Document */
+        /**
+         * Add Document
+         * @description Answers 423 if a PDF needs a password, or another one than given.
+         */
         post: operations["add_document_api_v1_documents_post"];
         delete?: never;
         options?: never;
@@ -512,7 +515,7 @@ export interface components {
              * Language
              * @enum {string}
              */
-            language: "en" | "de" | "tr" | "el" | "ar" | "ja";
+            language: "en" | "de" | "tr" | "el" | "ar" | "ja" | "auto";
             /**
              * Handwritten
              * @default false
@@ -529,6 +532,11 @@ export interface components {
              * @enum {string}
              */
             reader: "local" | "server" | "cloud";
+            /**
+             * Password
+             * @default
+             */
+            password: string;
         };
         /** Changed */
         Changed: {
@@ -560,7 +568,7 @@ export interface components {
              * Language
              * @enum {string}
              */
-            language: "en" | "de" | "tr" | "el" | "ar" | "ja";
+            language: "en" | "de" | "tr" | "el" | "ar" | "ja" | "auto";
             /** Handwritten */
             handwritten: boolean;
             /**
@@ -602,6 +610,16 @@ export interface components {
             status?: ("queued" | "running" | "done" | "failed" | "cancelled") | null;
             /** Seconds */
             seconds?: number | null;
+            /**
+             * Angle
+             * @description Set once a page is read
+             */
+            angle?: number | null;
+            /**
+             * Aspect
+             * @description Set once a page is read
+             */
+            aspect?: number | null;
             /** Message */
             message?: number | null;
             /**
@@ -647,6 +665,11 @@ export interface components {
              * @description Ends with a hyphen that splits a word
              */
             joins_next: boolean;
+            /**
+             * Keeps Hyphen
+             * @description That hyphen is also part of the word
+             */
+            keeps_hyphen: boolean;
             /** Words */
             words: components["schemas"]["Word"][];
         };
@@ -685,6 +708,7 @@ export interface components {
              * @description The whole line
              */
             text: string;
+            rest?: components["schemas"]["Rest"] | null;
         };
         /** Message */
         Message: {
@@ -724,6 +748,11 @@ export interface components {
              */
             aspect: number;
             /**
+             * Angle
+             * @description Degrees the page was turned to stand upright
+             */
+            angle: number;
+            /**
              * Status
              * @enum {string}
              */
@@ -752,6 +781,11 @@ export interface components {
              */
             aspect: number;
             /**
+             * Angle
+             * @description Degrees the page was turned to stand upright
+             */
+            angle: number;
+            /**
              * Status
              * @enum {string}
              */
@@ -775,6 +809,16 @@ export interface components {
              * Found
              * @description The text at this place, to notice conflicts
              */
+            found: string;
+            rest?: components["schemas"]["PlaceRest"] | null;
+        };
+        /** PlaceRest */
+        PlaceRest: {
+            /** Line */
+            line: number;
+            /** End */
+            end: number;
+            /** Found */
             found: string;
         };
         /** Proposal */
@@ -813,6 +857,21 @@ export interface components {
              * @description Also replace this on pages that are read later
              */
             later?: string | null;
+        };
+        /**
+         * Rest
+         * @description Where a match goes on in the next line, from its start.
+         */
+        Rest: {
+            /** Line */
+            line: number;
+            /** End */
+            end: number;
+            /**
+             * Text
+             * @description The whole line
+             */
+            text: string;
         };
         /** Search */
         Search: {

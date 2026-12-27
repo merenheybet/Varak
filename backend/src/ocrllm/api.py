@@ -7,6 +7,7 @@ import secrets
 import shutil
 import threading
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -15,13 +16,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ocrllm import schemas
-from ocrllm.assistant import Assistant, replacements
+from ocrllm.assistant import Assistant
 from ocrllm.models import Models
-from ocrllm.ocr.images import load_page, page_aspects
-from ocrllm.paragraphs import group, joins_next
+from ocrllm.ocr.images import load_page, page_aspects, unlock
+from ocrllm.ocr.scripts import line_script, main_script
+from ocrllm.ocr.straight import turn
+from ocrllm.paragraphs import group, joins_next, keeps_hyphen
 from ocrllm.positions import word_boxes
 from ocrllm.remote import RemoteError, connect
-from ocrllm.search import find
+from ocrllm.search import find_in, replacements
 from ocrllm.settings import Settings
 from ocrllm.store import Conflict, Missing, Store
 from ocrllm.worker import LANGUAGES, OcrProcess, Queue
@@ -70,18 +73,21 @@ class Events:
                 self._streams.discard(entry)
 
 
-def _page_image(source: Path, number: int, width: int, folder: Path) -> Path:
-    target = folder / f"{number}-{width}.jpg"
+def _page_image(
+    source: Path, number: int, width: int, folder: Path, angle: float = 0
+) -> Path:
+    turned = f"-{angle:g}" if angle else ""
+    target = folder / f"{number}-{width}{turned}.jpg"
     if target.exists():
         os.utime(target)
         return target
-    image = load_page(source, number)
+    image = turn(load_page(source, number), angle)
     if image.width > width:
         image = image.resize((width, round(image.height * width / image.width)))
     folder.mkdir(parents=True, exist_ok=True)
-    partial = folder / f"{number}-{width}-{threading.get_ident()}.partial"
-    image.save(partial, "JPEG", quality=85)
-    partial.replace(target)
+    unfinished = folder / f"{number}-{width}{turned}-{threading.get_ident()}.partial"
+    image.save(unfinished, "JPEG", quality=85)
+    unfinished.replace(target)
     return target
 
 
@@ -98,7 +104,9 @@ def _trim(cache: Path, limit: int) -> None:
             file.unlink(missing_ok=True)
 
 
-def _full_page(page: dict, lines: list[dict], script: str) -> dict:
+def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
+    if script == "mixed":
+        script = main_script([line["original"] for line in lines])
     result = []
     for index, line in enumerate(lines):
         after = (x["text"] for x in lines[index + 1 :] if x["role"] == "text")
@@ -108,12 +116,15 @@ def _full_page(page: dict, lines: list[dict], script: str) -> dict:
             line["text"],
             line["original"],
             line["polygon"],
-            script,
+            line_script(line["original"], script),
             vertical,
             line["marks"],
         )
         joins = joins_next(line["text"], following)
-        result.append(line | {"words": words, "joins_next": joins})
+        keeps = joins and keeps_hyphen(line["text"], following, occurs)
+        result.append(
+            line | {"words": words, "joins_next": joins, "keeps_hyphen": keeps}
+        )
     return page | {"lines": result, "paragraphs": group([x for x in lines if x["role"] == "text"])}
 
 
@@ -195,7 +206,9 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         handwritten: Annotated[bool, Form()] = False,
         prepare: Annotated[bool, Form()] = False,
         reader: Annotated[schemas.Helper, Form()] = "local",
+        password: Annotated[str, Form()] = "",
     ):
+        """Answers 423 if a PDF needs a password, or another one than given."""
         if reader != "local" and not settings.public()[reader]["ready"]:
             raise HTTPException(422, "Please set up this helper in the settings first")
         name = Path(file.filename or "document").name
@@ -206,12 +219,17 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         with stored.open("wb") as target:
             shutil.copyfileobj(file.file, target)
         try:
+            if password:
+                unlock(stored, password)
             pages = page_aspects(stored)
         except Exception as problem:
             stored.unlink()
-            locked = "password" in str(problem).lower()
-            reason = "is protected by a password" if locked else "is damaged"
-            raise HTTPException(422, f"This file {reason}") from problem
+            if "password" in str(problem).lower():
+                wrong = "This is not the right password" if password else (
+                    "This file is protected by a password"
+                )
+                raise HTTPException(423, wrong) from problem
+            raise HTTPException(422, "This file is damaged") from problem
         key = store.add_document(
             name, stored.name, language, handwritten, pages, prepare, reader
         )
@@ -250,7 +268,8 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     def get_page(document: str, number: int):
         script = LANGUAGES[store.document(document)["language"]]
         page = store.page(document, number)
-        return _full_page(page, store.lines(page["id"]), script)
+        occurs = partial(store.occurs, document)
+        return _full_page(page, store.lines(page["id"]), script, occurs)
 
     @api.get(
         "/documents/{document}/pages/{number}/image",
@@ -261,10 +280,10 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         document: str, number: int, width: Annotated[int, Query(ge=1, le=4000)] = 1200
     ):
         """The page as a picture, at the nearest size that is large enough."""
-        store.page(document, number)
+        angle = store.page(document, number)["angle"]
         size = next((w for w in IMAGE_WIDTHS if w >= width), IMAGE_WIDTHS[-1])
         source = files / store.document(document)["file"]
-        image = _page_image(source, number, size, cache / document)
+        image = _page_image(source, number, size, cache / document, angle)
         content = image.read_bytes()
         _trim(cache, CACHE_BYTES)
         return Response(
@@ -331,19 +350,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     @api.post("/documents/{document}/search", response_model=list[schemas.Match])
     def search(document: str, request: schemas.Search):
         store.document(document)
-        return [
-            {
-                "line": line["id"],
-                "page": line["page"],
-                "start": match.start,
-                "end": match.end,
-                "exact": match.exact,
-                "edited": line["edited"],
-                "text": line["text"],
-            }
-            for line in store.text_lines(document)
-            for match in find(line["text"], request.query)
-        ]
+        return find_in(store.text_lines(document), request.query)
 
     @api.post("/documents/{document}/replace", response_model=schemas.Changed)
     def replace(document: str, request: schemas.Replace):

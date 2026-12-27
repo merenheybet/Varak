@@ -7,7 +7,7 @@
   let sure = $state<string | null>(null);
   let query = $state("");
 
-  const names = { en: "English", de: "German", tr: "Turkish", ar: "Arabic", el: "Greek", ja: "Japanese" };
+  const names = { auto: "Automatic", en: "English", de: "German", tr: "Turkish", ar: "Arabic", el: "Greek", ja: "Japanese" };
   const shown = $derived(
     editor.docs.filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase())),
   );

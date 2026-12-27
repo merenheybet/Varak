@@ -1,5 +1,5 @@
-from ocrllm.paragraphs import group, joins_next
-from ocrllm.search import find
+from ocrllm.paragraphs import group, joins_next, keeps_hyphen
+from ocrllm.search import as_place, find, find_in, replacements
 
 
 def test_find_separates_exact_from_uncertain():
@@ -30,3 +30,46 @@ def test_paragraphs_break_at_gaps_indents_and_short_lines():
 def test_only_word_splitting_hyphens_join():
     assert joins_next("para-", "digms of")
     assert not joins_next("1900-", "bis") and not joins_next("Nord-", "Süd")
+
+
+def test_hyphens_of_compounds_stay():
+    text = "a well-developed idea, an example"
+
+    def occurs(word):
+        return word in text
+
+    assert keeps_hyphen("the well-", "developed one", occurs)
+    assert keeps_hyphen("a self-", "made man", occurs)
+    assert not keeps_hyphen("for ex-", "ample", occurs)
+    assert not keeps_hyphen("some para-", "digms", occurs)
+
+
+def _rows(*texts):
+    return [
+        {"id": i, "page": 1, "text": t, "edited": False} for i, t in enumerate(texts)
+    ]
+
+
+def test_words_and_phrases_across_lines_are_found_and_replaced():
+    lines = _rows("wrote Cal-", "lough in New", "York. Callough left")
+    found = find_in(lines, "Callough")
+    assert [(m["line"], m["exact"], bool(m["rest"])) for m in found] == [
+        (0, True, True),
+        (2, True, False),
+    ]
+    places = [as_place(m) for m in found]
+    texts = replacements(places, "Gallough", lambda i: lines[i]["text"])
+    assert [new for _, new in texts.values()] == [
+        "wrote Gallough",
+        "in New",
+        "York. Gallough left",
+    ]
+    [phrase] = find_in(lines, "New York")
+    texts = replacements([as_place(phrase)], "Old York", lambda i: lines[i]["text"])
+    assert texts[1][1] == "lough in Old York" and texts[2][1] == ". Callough left"
+
+
+def test_part_of_a_split_word_is_uncertain():
+    [match] = find_in(_rows("die Camping-", "plätze sind"), "Campingp")
+    assert match["rest"] and not match["exact"]
+    assert not find_in(_rows("one", "two"), "onetwo")

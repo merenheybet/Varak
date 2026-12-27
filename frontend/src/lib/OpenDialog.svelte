@@ -6,6 +6,7 @@
   let { file = null, close }: { file?: File | null; close: () => void } = $props();
 
   const languages: [Language, string][] = [
+    ["auto", "Automatic, or several languages"],
     ["en", "English"],
     ["de", "German"],
     ["tr", "Turkish"],
@@ -15,25 +16,31 @@
   ];
   let dialog: HTMLDialogElement;
   let files = $state<FileList>();
-  let language = $state<Language>("en");
+  let language = $state<Language>("auto");
   let handwritten = $state(false);
   let prepare = $state(false);
   let reader = $state<Helper>("local");
   let busy = $state(false);
+  /** Shown once a file turns out to need a password. */
+  let locked = $state(false);
+  let password = $state("");
   const chosen = $derived(files?.[0] ?? file);
-  const latin = $derived(["en", "de", "tr"].includes(language));
+  const latin = $derived(["auto", "en", "de", "tr"].includes(language));
 
   onMount(() => dialog.showModal());
 
   async function open() {
     if (!chosen) return;
     busy = true;
-    if (await editor.add(chosen, {
-        language,
-        handwritten: latin && handwritten,
-        prepare,
-        reader,
-      })) close();
+    const result = await editor.add(chosen, {
+      language,
+      handwritten: latin && handwritten,
+      prepare,
+      reader,
+      password,
+    });
+    if (result === "opened") close();
+    if (result === "locked") locked = true;
     busy = false;
   }
 </script>
@@ -52,7 +59,18 @@
       aria-label="PDF or image"
       accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
       bind:files
+      onchange={() => {
+        locked = false;
+        password = "";
+      }}
     />
+    {#if locked}
+      <label>
+        Password of this PDF
+        <input type="password" autocomplete="off" bind:value={password} />
+      </label>
+      <p>The password is not kept, but the app stores a copy of the file without it.</p>
+    {/if}
     <label>
       Language
       <select bind:value={language}>

@@ -20,10 +20,11 @@ def fake_read(task):
     if task.number in BROKEN:
         raise RuntimeError("cannot read this page")
     texts = ["Callough and Callough", "in Calloughs para-"]
-    return [
+    lines = [
         {"text": t, "polygon": p, "confidence": 0.9, "direction": "ltr"}
         for t, p in zip(texts, (BOX, LOW), strict=True)
     ]
+    return {"lines": lines, "angle": task.angle or 0.0, "aspect": 0.7}
 
 
 class FakeModels:
@@ -393,3 +394,37 @@ def test_pause_survives_a_restart(tmp_path):
         with TestClient(app, base_url="http://127.0.0.1", headers=HEADERS) as client:
             assert client.get("/api/v1/queue").json()["paused"] == expected
             client.put("/api/v1/queue", json={"paused": True})
+
+
+def protected(password):
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(picture())))
+    writer.encrypt(password, algorithm="RC4-128")
+    data = io.BytesIO()
+    writer.write(data)
+    return data.getvalue()
+
+
+def test_protected_pdf_opens_with_its_password(client, tmp_path):
+    def send(**more):
+        return client.post(
+            "/api/v1/documents",
+            files={"file": ("a.pdf", protected("sesame"))},
+            data={"language": "en"} | more,
+        )
+
+    assert send().status_code == 423
+    wrong = send(password="other")
+    assert wrong.status_code == 423 and "not the right" in wrong.json()["detail"]
+    answer = send(password="sesame")
+    assert answer.status_code == 201 and len(answer.json()["pages"]) == 1
+    path = f"/api/v1/documents/{answer.json()['id']}/pages/1/image"
+    assert client.get(path).status_code == 200
+    # Nothing is left of the failed tries.
+    assert not list(tmp_path.rglob("*.unlocked"))
+
+
+def test_page_takes_the_shape_it_was_read_in(client, document):
+    page = client.get(f"{document}/pages/1").json()
+    assert (page["angle"], page["aspect"]) == (0, 0.7)

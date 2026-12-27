@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Language = Literal["en", "de", "tr", "el", "ar", "ja"]
+Language = Literal["en", "de", "tr", "el", "ar", "ja", "auto"]
 Helper = Literal["local", "server", "cloud"]
 Status = Literal["queued", "running", "done", "failed", "cancelled"]
 Point = tuple[float, float]
@@ -13,6 +13,7 @@ Point = tuple[float, float]
 class PageInfo(BaseModel):
     number: int
     aspect: float = Field(description="Width divided by height")
+    angle: float = Field(description="Degrees the page was turned to stand upright")
     status: Status
     error: str | None
     engine: str | None
@@ -48,6 +49,7 @@ class Line(BaseModel):
     edited: bool
     role: Literal["text", "page_number"]
     joins_next: bool = Field(description="Ends with a hyphen that splits a word")
+    keeps_hyphen: bool = Field(description="That hyphen is also part of the word")
     words: list[Word]
 
 
@@ -65,6 +67,14 @@ class Search(BaseModel):
     query: str = Field(min_length=1, max_length=500)
 
 
+class Rest(BaseModel):
+    """Where a match goes on in the next line, from its start."""
+
+    line: int
+    end: int
+    text: str = Field(description="The whole line")
+
+
 class Match(BaseModel):
     line: int
     page: int
@@ -73,6 +83,13 @@ class Match(BaseModel):
     exact: bool = Field(description="False if it needs a closer look")
     edited: bool = Field(description="The user has already corrected this line")
     text: str = Field(description="The whole line")
+    rest: Rest | None = None
+
+
+class PlaceRest(BaseModel):
+    line: int
+    end: int
+    found: str
 
 
 class Place(BaseModel):
@@ -80,6 +97,7 @@ class Place(BaseModel):
     start: int
     end: int
     found: str = Field(description="The text at this place, to notice conflicts")
+    rest: PlaceRest | None = None
 
 
 class Replace(BaseModel):
@@ -209,5 +227,7 @@ class Event(BaseModel):
     number: int | None = None
     status: Status | None = None
     seconds: float | None = None
+    angle: float | None = Field(default=None, description="Set once a page is read")
+    aspect: float | None = Field(default=None, description="Set once a page is read")
     message: int | None = None
     text: str | None = Field(default=None, description="The answer written so far")

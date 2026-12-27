@@ -17,6 +17,8 @@
   const word = $derived(line?.words[spot?.word ?? -1]);
   // Only a few sizes, so that zooming does not fetch a new picture every time.
   const size = $derived(width * devicePixelRatio > 1200 ? 2400 : 1200);
+  // Changes when reading finds out that the page is turned or crooked.
+  const angle = $derived(info.angle);
 
   $effect(() => {
     if (!visible) return;
@@ -24,7 +26,7 @@
     let gone = false;
     let url: string | null = null;
     void editor
-      .try(() => api.image(doc, info.number, size))
+      .try(() => api.image(doc, info.number, size, angle))
       .then((blob) => {
         if (!blob || gone) return;
         url = URL.createObjectURL(blob);

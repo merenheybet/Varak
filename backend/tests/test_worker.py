@@ -20,7 +20,7 @@ def test_real_ocr_in_its_own_process(tmp_path):
     image.save(tmp_path / "a.png")
     process = OcrProcess(idle_seconds=60)
     try:
-        [line] = process.read(Task(tmp_path / "a.png", 1, "en", "ppocr5"))
+        [line] = process.read(Task(tmp_path / "a.png", 1, "en", "ppocr5"))["lines"]
         assert line["text"] == "Invoice 12.05.2024" and line["direction"] == "ltr"
         with pytest.raises(RuntimeError, match="FileNotFoundError"):
             process.read(Task(Path("/missing.png"), 1, "en", "ppocr5"))
