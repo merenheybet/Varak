@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Language = Literal["en", "de", "tr", "el", "ar", "ja"]
-Helper = Literal["local", "server", "claude"]
+Helper = Literal["local", "server", "cloud"]
 Status = Literal["queued", "running", "done", "failed", "cancelled"]
 Point = tuple[float, float]
 
@@ -172,27 +172,16 @@ class ServerSettings(BaseModel):
     ready: bool
 
 
-class ClaudeSettings(BaseModel):
-    model: str
-    has_key: bool
-    ready: bool
-
-
 class Settings(BaseModel):
     """Helpers outside this computer. Keys are never returned."""
 
     server: ServerSettings
-    claude: ClaudeSettings
+    cloud: ServerSettings
 
 
 class ServerChange(BaseModel):
     url: str = Field(max_length=300)
     model: str = Field(default="", max_length=200)
-    key: str | None = Field(default=None, description="Null keeps the saved key")
-
-
-class ClaudeChange(BaseModel):
-    model: str = Field(min_length=1, max_length=200)
     key: str | None = Field(default=None, description="Null keeps the saved key")
 
 

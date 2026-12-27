@@ -1040,57 +1040,34 @@
     }
    }
   },
-  "/api/v1/settings/server": {
+  "/api/v1/settings/{name}": {
    "put": {
-    "summary": "Set Server",
-    "operationId": "set_server_api_v1_settings_server_put",
+    "summary": "Set Helper",
+    "operationId": "set_helper_api_v1_settings__name__put",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "server",
+        "cloud"
+       ],
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/ServerChange"
        }
       }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Settings"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
      }
-    }
-   }
-  },
-  "/api/v1/settings/claude": {
-   "put": {
-    "summary": "Set Claude",
-    "operationId": "set_claude_api_v1_settings_claude_put",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/ClaudeChange"
-       }
-      }
-     },
-     "required": true
     },
     "responses": {
      "200": {
@@ -1129,7 +1106,7 @@
       "schema": {
        "enum": [
         "server",
-        "claude"
+        "cloud"
        ],
        "type": "string",
        "title": "Name"
@@ -1247,7 +1224,7 @@
       "enum": [
        "local",
        "server",
-       "claude"
+       "cloud"
       ],
       "title": "Helper",
       "default": "local"
@@ -1314,7 +1291,7 @@
       "enum": [
        "local",
        "server",
-       "claude"
+       "cloud"
       ],
       "title": "Reader",
       "default": "local"
@@ -1375,56 +1352,6 @@
     ],
     "title": "Chosen"
    },
-   "ClaudeChange": {
-    "properties": {
-     "model": {
-      "type": "string",
-      "maxLength": 200,
-      "minLength": 1,
-      "title": "Model"
-     },
-     "key": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Key",
-      "description": "Null keeps the saved key"
-     }
-    },
-    "type": "object",
-    "required": [
-     "model"
-    ],
-    "title": "ClaudeChange"
-   },
-   "ClaudeSettings": {
-    "properties": {
-     "model": {
-      "type": "string",
-      "title": "Model"
-     },
-     "has_key": {
-      "type": "boolean",
-      "title": "Has Key"
-     },
-     "ready": {
-      "type": "boolean",
-      "title": "Ready"
-     }
-    },
-    "type": "object",
-    "required": [
-     "model",
-     "has_key",
-     "ready"
-    ],
-    "title": "ClaudeSettings"
-   },
    "Document": {
     "properties": {
      "id": {
@@ -1461,7 +1388,7 @@
       "enum": [
        "local",
        "server",
-       "claude"
+       "cloud"
       ],
       "title": "Reader",
       "description": "Who reads the pages"
@@ -2111,7 +2038,7 @@
         "enum": [
          "local",
          "server",
-         "claude"
+         "cloud"
         ]
        },
        {
@@ -2240,14 +2167,14 @@
      "server": {
       "$ref": "#/components/schemas/ServerSettings"
      },
-     "claude": {
-      "$ref": "#/components/schemas/ClaudeSettings"
+     "cloud": {
+      "$ref": "#/components/schemas/ServerSettings"
      }
     },
     "type": "object",
     "required": [
      "server",
-     "claude"
+     "cloud"
     ],
     "title": "Settings",
     "description": "Helpers outside this computer. Keys are never returned."

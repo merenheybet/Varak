@@ -274,7 +274,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         """Reads the page again. Lines the user has edited are kept."""
         store.page(document, number)
         reader = choice.reader if choice else None
-        if reader in ("server", "claude") and not settings.public()[reader]["ready"]:
+        if reader in ("server", "cloud") and not settings.public()[reader]["ready"]:
             raise HTTPException(422, "Please set up this helper in the settings first")
         store.queue(document, number, reader)
         events.send(
@@ -429,16 +429,12 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
             raise HTTPException(422, str(problem)) from problem
         return settings.public()
 
-    @api.put("/settings/server", response_model=schemas.Settings)
-    def set_server(change: schemas.ServerChange):
-        return _save("server", change)
-
-    @api.put("/settings/claude", response_model=schemas.Settings)
-    def set_claude(change: schemas.ClaudeChange):
-        return _save("claude", change)
+    @api.put("/settings/{name}", response_model=schemas.Settings)
+    def set_helper(name: Literal["server", "cloud"], change: schemas.ServerChange):
+        return _save(name, change)
 
     @api.post("/settings/{name}/test", response_model=schemas.TestResult)
-    def test_settings(name: Literal["server", "claude"]):
+    def test_settings(name: Literal["server", "cloud"]):
         """Tries to connect. Sends no document content."""
         try:
             helper = connect(settings.private(name))

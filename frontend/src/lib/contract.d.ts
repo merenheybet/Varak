@@ -391,7 +391,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/server": {
+    "/api/v1/settings/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -399,25 +399,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Server */
-        put: operations["set_server_api_v1_settings_server_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/claude": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set Claude */
-        put: operations["set_claude_api_v1_settings_claude_put"];
+        /** Set Helper */
+        put: operations["set_helper_api_v1_settings__name__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -506,7 +489,7 @@ export interface components {
              * @default local
              * @enum {string}
              */
-            helper: "local" | "server" | "claude";
+            helper: "local" | "server" | "cloud";
         };
         /** AssistantState */
         AssistantState: {
@@ -545,7 +528,7 @@ export interface components {
              * @default local
              * @enum {string}
              */
-            reader: "local" | "server" | "claude";
+            reader: "local" | "server" | "cloud";
         };
         /** Changed */
         Changed: {
@@ -566,25 +549,6 @@ export interface components {
              * @default false
              */
             later: boolean;
-        };
-        /** ClaudeChange */
-        ClaudeChange: {
-            /** Model */
-            model: string;
-            /**
-             * Key
-             * @description Null keeps the saved key
-             */
-            key?: string | null;
-        };
-        /** ClaudeSettings */
-        ClaudeSettings: {
-            /** Model */
-            model: string;
-            /** Has Key */
-            has_key: boolean;
-            /** Ready */
-            ready: boolean;
         };
         /** Document */
         Document: {
@@ -609,7 +573,7 @@ export interface components {
              * @description Who reads the pages
              * @enum {string}
              */
-            reader: "local" | "server" | "claude";
+            reader: "local" | "server" | "cloud";
             /** Created */
             created: number;
             /** Pages */
@@ -831,7 +795,7 @@ export interface components {
         /** ReadAgain */
         ReadAgain: {
             /** Reader */
-            reader?: ("local" | "server" | "claude") | null;
+            reader?: ("local" | "server" | "cloud") | null;
         };
         /** Replace */
         Replace: {
@@ -882,7 +846,7 @@ export interface components {
          */
         Settings: {
             server: components["schemas"]["ServerSettings"];
-            claude: components["schemas"]["ClaudeSettings"];
+            cloud: components["schemas"]["ServerSettings"];
         };
         /** Step */
         Step: {
@@ -1779,11 +1743,13 @@ export interface operations {
             };
         };
     };
-    set_server_api_v1_settings_server_put: {
+    set_helper_api_v1_settings__name__put: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                name: "server" | "cloud";
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1812,45 +1778,12 @@ export interface operations {
             };
         };
     };
-    set_claude_api_v1_settings_claude_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClaudeChange"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     test_settings_api_v1_settings__name__test_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                name: "server" | "claude";
+                name: "server" | "cloud";
             };
             cookie?: never;
         };

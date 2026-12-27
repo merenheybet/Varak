@@ -252,7 +252,7 @@ class Assistant:
         files: Path,
         report: Callable[[dict], None],
     ):
-        """helper gives the model for "local", "server" or "claude".
+        """helper gives the model for "local", "server" or "cloud".
 
         It has ask(prompt, image, schema), write(prompt) and constrained.
         """

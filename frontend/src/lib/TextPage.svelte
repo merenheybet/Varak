@@ -113,7 +113,7 @@
       >
         <option value="" disabled>Read again…</option>
         <option value="local">on this computer</option>
-        {#each ["server", "claude"] as const as helper (helper)}
+        {#each ["server", "cloud"] as const as helper (helper)}
           {#if editor.has(helper)}
             <option value={helper}>send this page to {editor.nameOf(helper)}</option>
           {/if}

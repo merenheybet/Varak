@@ -1,10 +1,7 @@
 """Models that run somewhere else. Used only when the user has chosen them."""
 
-import base64
-import io
 from collections.abc import Iterator
 
-import anthropic
 import httpx
 from PIL import Image
 
@@ -23,14 +20,14 @@ class RemoteError(RuntimeError):
 
 
 class ServerModel:
-    """Any server with an OpenAI-style API, such as llama-server on another computer."""
-
-    # Such servers can be held to a strict answer format.
-    constrained = True
+    """Any server with an OpenAI-style API: llama-server on another computer, or a cloud."""
 
     def __init__(self, config: dict, transport: httpx.BaseTransport | None = None):
         headers = {"Authorization": f"Bearer {config['key']}"} if config["key"] else {}
         self._model = config["model"]
+        # llama.cpp can be held to a strict answer format. Cloud services differ in what
+        # they accept, so they get only the common part and a simple format.
+        self.constrained = config.get("kind") != "cloud"
         self._client = httpx.Client(
             base_url=config["url"],
             headers=headers,
@@ -54,19 +51,49 @@ class ServerModel:
         payload = chat_payload(prompt, image, schema)
         if self._model:
             payload["model"] = self._model
+        if not self.constrained:
+            del payload["chat_template_kwargs"]
         return payload
+
+    def _complete(self, payload: dict) -> dict:
+        """Leaves out options one by one that a cloud service turns down."""
+        path = "/v1/chat/completions"
+        if self.constrained:
+            return self._send("POST", path, json=payload).json()
+        for option in (None, "temperature", "response_format", "max_tokens"):
+            if option:
+                payload.pop(option, None)
+            answer = self._client_post(path, payload)
+            if answer.status_code != 400:
+                break
+        _check(answer)
+        return answer.json()
+
+    def _client_post(self, path: str, payload: dict) -> httpx.Response:
+        try:
+            return self._client.post(path, json=payload)
+        except httpx.TransportError as problem:
+            host = self._client.base_url.host
+            raise RemoteError(f"The server at {host} cannot be reached") from problem
 
     def ask(self, prompt: str, image=None, schema: dict | None = None) -> str:
         payload = self._payload(prompt, image, schema)
-        choice = self._send("POST", "/v1/chat/completions", json=payload).json()[
-            "choices"
-        ][0]
+        choice = self._complete(payload)["choices"][0]
         if choice.get("finish_reason") == "length":
             raise RemoteError("The answer was cut off")
-        return choice["message"]["content"]
+        text = choice["message"]["content"] or ""
+        if schema and not self.constrained:
+            # Without a strict format, there may be words around the JSON.
+            text = text[text.find("{") : text.rfind("}") + 1]
+            if not text:
+                raise RemoteError("The model gave no usable answer")
+        return text
 
     def write(self, prompt: str) -> Iterator[str]:
         payload = self._payload(prompt) | {"stream": True}
+        if not self.constrained:
+            # The options that some cloud services turn down.
+            del payload["temperature"], payload["max_tokens"]
         try:
             with self._client.stream(
                 "POST", "/v1/chat/completions", json=payload
@@ -85,105 +112,19 @@ class ServerModel:
 def _check(answer: httpx.Response) -> None:
     if answer.status_code in (401, 403):
         raise RemoteError("The server did not accept the key")
+    if answer.status_code == 402:
+        raise RemoteError("The account at this server has no credit left")
+    if answer.status_code == 429:
+        raise RemoteError("The server is busy or its limit is reached. Try again later")
     if answer.status_code == 404:
         raise RemoteError("The server does not know this model or address")
     if answer.is_error:
         raise RemoteError(f"The server answered with error {answer.status_code}")
 
 
-class ClaudeModel:
-    # Claude copies words reliably, and long lists of allowed words slow it down.
-    constrained = False
-
-    def __init__(self, config: dict, client: anthropic.Anthropic | None = None):
-        if not config["key"] and client is None:
-            raise RemoteError("Please enter an API key for Claude in the settings")
-        self._model = config["model"]
-        self._client = client or anthropic.Anthropic(api_key=config["key"], timeout=300)
-
-    def _request(self, prompt: str, image=None, schema=None) -> dict:
-        content: list[dict] = []
-        if image is not None:
-            buffer = io.BytesIO()
-            image.save(buffer, "PNG")
-            data = base64.standard_b64encode(buffer.getvalue()).decode()
-            source = {"type": "base64", "media_type": "image/png", "data": data}
-            content.append({"type": "image", "source": source})
-        content.append({"type": "text", "text": prompt})
-        output: dict = {"effort": "low"}
-        if schema:
-            output["format"] = {"type": "json_schema", "schema": schema}
-        return {
-            "model": self._model,
-            "max_tokens": 16000,
-            "messages": [{"role": "user", "content": content}],
-            "output_config": output,
-            # If a safety check declines a page by mistake, another model takes over.
-            "betas": ["server-side-fallback-2026-07-01"],
-            "fallbacks": "default",
-        }
-
-    def models(self) -> list[str]:
-        with _plain_errors():
-            return [self._client.models.retrieve(self._model).id]
-
-    def ask(self, prompt: str, image=None, schema: dict | None = None) -> str:
-        with _plain_errors():
-            answer = self._client.beta.messages.create(
-                **self._request(prompt, image, schema)
-            )
-        if answer.stop_reason != "end_turn":
-            reasons = {
-                "refusal": "Claude declined this page",
-                "max_tokens": "The answer was cut off",
-            }
-            raise RemoteError(
-                reasons.get(answer.stop_reason, "Claude gave no usable answer")
-            )
-        return [b.text for b in answer.content if b.type == "text"][-1]
-
-    def write(self, prompt: str) -> Iterator[str]:
-        with (
-            _plain_errors(),
-            self._client.beta.messages.stream(**self._request(prompt)) as stream,
-        ):
-            yield from stream.text_stream
-            if stream.get_final_message().stop_reason == "refusal":
-                raise RemoteError("Claude declined to answer this")
-
-    def close(self) -> None:
-        self._client.close()
-
-
-class _plain_errors:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, kind, problem, _):
-        if problem is None:
-            return
-        if isinstance(problem, anthropic.AuthenticationError):
-            text = "Claude did not accept the API key"
-        elif isinstance(problem, anthropic.PermissionDeniedError):
-            text = "This API key may not use this model"
-        elif isinstance(problem, anthropic.NotFoundError):
-            text = "Claude does not know this model name"
-        elif isinstance(problem, anthropic.RateLimitError):
-            text = "Claude's usage limit is reached. Please try again later"
-        elif isinstance(problem, anthropic.APIStatusError):
-            text = f"Claude answered: {problem.message}"[:300]
-        elif isinstance(problem, anthropic.APIConnectionError):
-            text = "Claude cannot be reached. Is this computer online?"
-        else:
-            return
-        raise RemoteError(text) from problem
-
-
-def connect(config: dict):
-    if config["kind"] == "claude":
-        return ClaudeModel(config)
+def connect(config: dict) -> ServerModel:
     if not config["url"]:
-        raise RemoteError("Please enter the address of your server in the settings")
+        raise RemoteError("Please enter the address of this server in the settings")
     return ServerModel(config)
 
 
@@ -209,7 +150,7 @@ class RemoteReader:
 
 
 def flat_schema(actions: list[str]) -> dict:
-    """The answer format for models that need no list of allowed words."""
+    """The simple answer format, which every service understands."""
     text = {"type": "string"}
     return {
         "type": "object",

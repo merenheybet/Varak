@@ -154,7 +154,7 @@ The user can ask for changes in a chat panel or in a comment on selected text.
 
 ### 3.10 Helpers outside this computer
 
-Off until set up. The user can add a server of their own (any OpenAI-style API, such as llama.cpp on another computer) and an API key for Claude.
+Off until set up. The user can add a computer of their own by its address (such as one that runs llama.cpp) and a cloud server with address, key and model name. Both use the OpenAI-style API, so the app is not tied to one provider. A cloud address must use https.
 
 - They are used only where the user chooses them: for a document when opening it, for a page when reading it again, or for the chat. The place says what will be sent and to whom.
 - Whole pages are read there, and positions are still found on this computer.

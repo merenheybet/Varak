@@ -74,11 +74,11 @@
         Read the whole document first, and show the progress
       </label>
     </fieldset>
-    {#if editor.has("server") || editor.has("claude")}
+    {#if editor.has("server") || editor.has("cloud")}
       <label>
         Read with
         <select bind:value={reader}>
-          {#each ["local", "server", "claude"] as const as helper (helper)}
+          {#each ["local", "server", "cloud"] as const as helper (helper)}
             {#if editor.has(helper)}<option value={helper}>{editor.nameOf(helper)}</option>{/if}
           {/each}
         </select>

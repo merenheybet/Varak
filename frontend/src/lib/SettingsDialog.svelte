@@ -5,34 +5,39 @@
 
   let { close }: { close: () => void } = $props();
 
+  type Name = "server" | "cloud";
+  const now = (name: Name) => ({
+    url: editor.settings?.[name].url ?? "",
+    model: editor.settings?.[name].model ?? "",
+    key: "",
+  });
+
   let dialog: HTMLDialogElement;
-  let url = $state(editor.settings?.server.url ?? "");
-  let model = $state(editor.settings?.server.model ?? "");
-  let serverKey = $state("");
-  let claudeModel = $state(editor.settings?.claude.model ?? "");
-  let claudeKey = $state("");
+  let fields = $state({ server: now("server"), cloud: now("cloud") });
   let busy = $state(false);
-  let results = $state<Record<string, { ok: boolean; message: string } | undefined>>({});
+  let results = $state<Partial<Record<Name, { ok: boolean; message: string }>>>({});
 
   onMount(() => dialog.showModal());
 
-  async function save(name: "server" | "claude", key: string | null) {
+  /** key null keeps the saved key, an empty one removes it. */
+  async function save(name: Name, key: string | null) {
     busy = true;
     results[name] = undefined;
-    const saved = await editor.try(() =>
-      name === "server"
-        ? api.setServer({ url, model, key })
-        : api.setClaude({ model: claudeModel, key }),
-    );
+    const { url, model } = fields[name];
+    const saved = await editor.try(() => api.setHelper(name, { url, model, key }));
     if (saved) {
       editor.settings = saved;
-      url = saved.server.url;
-      serverKey = claudeKey = "";
+      fields[name] = now(name);
       if (saved[name].ready) {
         const result = await editor.try(() => api.test(name));
         if (result) {
-          const models = result.models?.length ? `: ${result.models.slice(0, 3).join(", ")}` : "";
-          results[name] = { ok: result.ok, message: result.message + models };
+          const models = (result.models ?? []).map((m) => m.split("/").pop());
+          // Some clouds offer hundreds of models, so only say whether this one exists.
+          const known = !model || (result.models ?? []).includes(model);
+          const which =
+            models.length <= 3 ? models.join(", ") : known ? model : `no model called “${model}”`;
+          const ok = result.ok && (models.length <= 3 || known);
+          results[name] = { ok, message: which && result.ok ? `${result.message}: ${which}` : result.message };
         }
       }
     }
@@ -47,75 +52,74 @@
     page again or ask in the chat. Only then are page images or text sent out.
   </p>
 
+  {@render form("server")}
+  {@render form("cloud")}
+
+  <button class="end" onclick={() => dialog.close()}>Close</button>
+</dialog>
+
+{#snippet form(name: Name)}
   <form
     onsubmit={(event) => {
       event.preventDefault();
-      void save("server", serverKey || null);
+      void save(name, fields[name].key || null);
     }}
   >
-    <h3>Your own server</h3>
-    <p class="hint">
-      Another computer that runs llama.cpp, or any service with an OpenAI-style API. On the
-      other computer:
-      <code>llama-server -hf ggml-org/Qwen3.5-4B-GGUF --host 0.0.0.0 --port 8080 --api-key …</code>
-    </p>
-    <label>Address <input bind:value={url} placeholder="192.168.0.12:8080" required /></label>
-    <label>Model name <input bind:value={model} placeholder="only if the server has several" /></label>
+    {#if name === "server"}
+      <h3>Your own computer</h3>
+      <p class="hint">
+        Another computer in your network that runs llama.cpp. Start it there with:
+        <code>llama-server -hf ggml-org/Qwen3.5-4B-GGUF --host 0.0.0.0 --port 8080 --api-key …</code>
+      </p>
+    {:else}
+      <h3>Cloud server</h3>
+      <p class="hint">
+        A rented server or an online service that runs the model for you. It needs an
+        OpenAI-style API, and for reading pages a model that understands images. The provider
+        may charge for each page.
+      </p>
+    {/if}
+    <label>
+      Address
+      <input
+        bind:value={fields[name].url}
+        placeholder={name === "server" ? "192.168.0.12:8080" : "https://api.example.com/v1"}
+        required
+      />
+    </label>
     <label>
       Key
       <input
         type="password"
         autocomplete="off"
-        bind:value={serverKey}
-        placeholder={editor.settings?.server.has_key ? "saved" : "if the server asks for one"}
+        bind:value={fields[name].key}
+        placeholder={editor.settings?.[name].has_key ? "saved in your keychain" : "API key, if it needs one"}
       />
     </label>
-    {#if url && !url.startsWith("https")}
+    <label>
+      Model
+      <input
+        bind:value={fields[name].model}
+        placeholder={name === "server" ? "only if it has several" : "as the provider calls it"}
+        required={name === "cloud"}
+      />
+    </label>
+    {#if name === "server" && fields.server.url && !fields.server.url.startsWith("https")}
       <p class="hint">
         Pages travel to this address without encryption. That is fine at home, but not in a
         public network.
       </p>
     {/if}
-    {@render result("server", !!editor.settings?.server.has_key)}
+    <div class="row">
+      <button class="main" disabled={busy}>Save and test</button>
+      {#if editor.settings?.[name].has_key}
+        <button type="button" disabled={busy} onclick={() => save(name, "")}>Forget key</button>
+      {/if}
+      {#if results[name]}
+        <span class={{ bad: !results[name].ok }} role="status">{results[name].message}</span>
+      {/if}
+    </div>
   </form>
-
-  <form
-    onsubmit={(event) => {
-      event.preventDefault();
-      void save("claude", claudeKey || null);
-    }}
-  >
-    <h3>Claude</h3>
-    <p class="hint">
-      Needs an API key from Anthropic, which charges for each page and question. The key is kept
-      in your system's keychain.
-    </p>
-    <label>
-      API key
-      <input
-        type="password"
-        autocomplete="off"
-        bind:value={claudeKey}
-        placeholder={editor.settings?.claude.has_key ? "saved" : "sk-ant-…"}
-      />
-    </label>
-    <label>Model <input bind:value={claudeModel} required /></label>
-    {@render result("claude", !!editor.settings?.claude.has_key)}
-  </form>
-
-  <button class="end" onclick={() => dialog.close()}>Close</button>
-</dialog>
-
-{#snippet result(name: "server" | "claude", hasKey: boolean)}
-  <div class="row">
-    <button class="main" disabled={busy}>Save and test</button>
-    {#if hasKey}
-      <button type="button" disabled={busy} onclick={() => save(name, "")}>Forget key</button>
-    {/if}
-    {#if results[name]}
-      <span class={{ bad: !results[name].ok }} role="status">{results[name].message}</span>
-    {/if}
-  </div>
 {/snippet}
 
 <style>

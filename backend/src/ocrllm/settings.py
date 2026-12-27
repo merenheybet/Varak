@@ -1,4 +1,4 @@
-"""Helpers outside this computer: an own server, or Claude. Off until set up.
+"""Helpers outside this computer: an own server, or one in the cloud. Off until set up.
 
 Keys are kept in the keychain of the system, never in a file and never sent back to
 the interface.
@@ -11,8 +11,7 @@ from urllib.parse import urlsplit
 import keyring
 
 SERVICE = "OCRLLM"
-CLAUDE_MODEL = "claude-opus-5-6"
-EMPTY = {"server": {"url": "", "model": ""}, "claude": {"model": CLAUDE_MODEL}}
+EMPTY = {"server": {"url": "", "model": ""}, "cloud": {"url": "", "model": ""}}
 
 
 class Keychain:
@@ -41,14 +40,15 @@ class Settings:
         values = self._load()
         for name in values:
             values[name]["has_key"] = bool(self._keys.get(name))
-        values["server"]["ready"] = bool(values["server"]["url"])
-        values["claude"]["ready"] = values["claude"]["has_key"]
+            values[name]["ready"] = bool(values[name]["url"])
         return values
 
     def update(self, name: str, changes: dict, key: str | None) -> None:
         """key None leaves the key as it is, an empty one removes it."""
-        if name == "server" and changes.get("url"):
-            changes["url"] = clean_url(changes["url"])
+        if changes.get("url"):
+            changes["url"] = clean_url(changes["url"], "https" if name == "cloud" else "http")
+            if name == "cloud" and not changes["url"].startswith("https://"):
+                raise ValueError("A cloud server needs an address with https")
         values = self._load()
         values[name] |= changes
         self._file.write_text(json.dumps(values, indent=1), "utf-8")
@@ -62,11 +62,11 @@ class Settings:
         return self._load()[name] | {"kind": name, "key": self._keys.get(name) or ""}
 
 
-def clean_url(text: str) -> str:
+def clean_url(text: str, usual: str = "http") -> str:
     """Accepts "192.168.0.12:8080" as well as a full address."""
     text = text.strip().rstrip("/")
     if "://" not in text:
-        text = f"http://{text}"
+        text = f"{usual}://{text}"
     parts = urlsplit(text)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("This is not a valid address")

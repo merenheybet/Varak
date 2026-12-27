@@ -317,8 +317,8 @@ def test_answers_get_the_pages_and_the_progress(client, document, models):
 
 def test_helper_is_chosen_per_question(client, document, models):
     models.plan = {"action": "answer"}
-    ask(client, document, "hi", helper="claude")
-    assert models.helpers[-1] == "claude"
+    ask(client, document, "hi", helper="cloud")
+    assert models.helpers[-1] == "cloud"
 
 
 def test_change_also_reaches_pages_read_later(client, document, models):
@@ -360,24 +360,26 @@ def test_prepare_is_remembered_until_the_user_opens_the_document(client):
 
 def test_settings_never_show_the_key(client):
     url = "/api/v1/settings"
-    assert not client.get(url).json()["claude"]["ready"]
-    body = {"model": "claude-opus-5-6", "key": "sk-secret"}
-    saved = client.put(f"{url}/claude", json=body)
-    assert saved.json()["claude"]["ready"] and "sk-secret" not in saved.text
-    client.put(f"{url}/claude", json=body | {"key": None})
-    assert client.get(url).json()["claude"]["has_key"]
-    client.put(f"{url}/claude", json=body | {"key": ""})
-    assert not client.get(url).json()["claude"]["has_key"]
+    assert not client.get(url).json()["cloud"]["ready"]
+    body = {"url": "api.example.com/v1", "model": "big", "key": "sk-secret"}
+    saved = client.put(f"{url}/cloud", json=body)
+    assert saved.json()["cloud"]["ready"] and "sk-secret" not in saved.text
+    client.put(f"{url}/cloud", json=body | {"key": None})
+    assert client.get(url).json()["cloud"]["has_key"]
+    client.put(f"{url}/cloud", json=body | {"key": ""})
+    assert not client.get(url).json()["cloud"]["has_key"]
     server = client.put(f"{url}/server", json={"url": "192.168.0.12:8080/v1/"}).json()
     assert server["server"]["url"] == "http://192.168.0.12:8080"
-    bad = client.put(f"{url}/server", json={"url": "ftp://x"})
-    assert bad.status_code == 422
+    assert client.get(url).json()["cloud"]["url"] == "https://api.example.com"
+    for name, address in (("server", "ftp://x"), ("cloud", "http://api.example.com")):
+        bad = client.put(f"{url}/{name}", json={"url": address})
+        assert bad.status_code == 422
 
 
 def test_helpers_must_be_set_up_first(client):
     answer = client.post(
         "/api/v1/documents",
         files={"file": ("a.pdf", picture())},
-        data={"language": "en", "reader": "claude"},
+        data={"language": "en", "reader": "cloud"},
     )
     assert answer.status_code == 422

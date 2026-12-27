@@ -98,11 +98,9 @@ export const api = {
   assistant: () => json<Schemas["AssistantState"]>("GET", "/assistant"),
   prepare: () => call("POST", "/assistant/prepare"),
   settings: () => json<Settings>("GET", "/settings"),
-  setServer: (change: Schemas["ServerChange"]) =>
-    json<Settings>("PUT", "/settings/server", change),
-  setClaude: (change: Schemas["ClaudeChange"]) =>
-    json<Settings>("PUT", "/settings/claude", change),
-  test: (name: "server" | "claude") =>
+  setHelper: (name: "server" | "cloud", change: Schemas["ServerChange"]) =>
+    json<Settings>("PUT", `/settings/${name}`, change),
+  test: (name: "server" | "cloud") =>
     json<Schemas["TestResult"]>("POST", `/settings/${name}/test`),
 };
 

@@ -138,12 +138,12 @@ class Editor {
 
   /** Who a helper is, in words. */
   nameOf(helper: Helper): string {
-    if (helper === "claude") return "Claude (Anthropic)";
     if (helper === "local") return "This computer";
+    const kind = helper === "cloud" ? "Cloud" : "Your server";
     try {
-      return `Your server (${new URL(this.settings!.server.url).hostname})`;
+      return `${kind} (${new URL(this.settings![helper].url).hostname})`;
     } catch {
-      return "Your server";
+      return kind;
     }
   }
 

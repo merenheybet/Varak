@@ -54,7 +54,7 @@ class Models:
         self._local = LocalModel(self._model, self._chat)
 
     def helper(self, name: str):
-        """The model for "local", "server" or "claude"."""
+        """The model for "local", "server" or "cloud"."""
         return self._local if name == "local" else connect(self._settings.private(name))
 
     def state(self) -> dict:

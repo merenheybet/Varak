@@ -1,12 +1,10 @@
 import json
 
-import anthropic
 import httpx
-import httpx2
 import pytest
 from PIL import Image
 
-from ocrllm.remote import ClaudeModel, RemoteError, ServerModel
+from ocrllm.remote import RemoteError, ServerModel
 
 PICTURE = Image.new("RGB", (20, 10))
 
@@ -47,51 +45,49 @@ def test_server_problems_are_explained():
         server(lambda request: httpx.Response(401)).ask("x")
 
 
-def claude(answer, seen=None):
-    def handler(request):
-        if seen is not None:
-            seen.append((request, json.loads(request.content)))
-        return answer
-
-    client = anthropic.Anthropic(
-        api_key="k",
-        max_retries=0,
-        http_client=anthropic.DefaultHttpxClient(
-            transport=httpx2.MockTransport(handler)
-        ),
-    )
-    return ClaudeModel({"key": "k", "model": "claude-opus-5-6"}, client)
+def cloud(handler):
+    config = {"url": "https://cloud", "model": "big", "key": "k", "kind": "cloud"}
+    return ServerModel(config, httpx.MockTransport(handler))
 
 
-def message(reason="end_turn", text="text"):
-    body = {
-        "id": "m",
-        "type": "message",
-        "role": "assistant",
-        "model": "claude-opus-5-6",
-        "content": [{"type": "text", "text": text}] if text else [],
-        "stop_reason": reason,
-        "stop_sequence": None,
-        "usage": {"input_tokens": 1, "output_tokens": 1},
-    }
-    return httpx2.Response(200, json=body)
+def reply(text):
+    message = {"message": {"content": text}, "finish_reason": "stop"}
+    return httpx.Response(200, json={"choices": [message]})
 
 
-def test_claude_request_and_answer():
+def test_cloud_gets_no_special_options():
     seen = []
-    schema = {"type": "object", "properties": {}, "additionalProperties": False}
-    assert claude(message(), seen).ask("read", PICTURE, schema) == "text"
-    _, body = seen[0]
-    assert body["model"] == "claude-opus-5-6"
-    assert [c["type"] for c in body["messages"][0]["content"]] == ["image", "text"]
-    assert body["output_config"]["format"]["type"] == "json_schema"
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return reply("text")
+
+    assert cloud(handler).ask("read", PICTURE) == "text"
+    assert "chat_template_kwargs" not in seen[0] and seen[0]["model"] == "big"
 
 
-def test_claude_problems_are_explained():
-    with pytest.raises(RemoteError, match="declined"):
-        claude(message("refusal", "")).ask("x")
-    error = {"type": "error", "error": {"type": "authentication_error", "message": "x"}}
-    with pytest.raises(RemoteError, match="API key"):
-        claude(httpx2.Response(401, json=error)).ask("x")
-    with pytest.raises(RemoteError, match="enter an API key"):
-        ClaudeModel({"key": "", "model": "m"})
+def test_cloud_that_turns_down_options_still_works():
+    def handler(request):
+        body = json.loads(request.content)
+        if "temperature" in body or "response_format" in body:
+            return httpx.Response(400)
+        return reply('Sure: {"action": "undo"} Anything else?')
+
+    answer = cloud(handler).ask("x", schema={"type": "object"})
+    assert json.loads(answer) == {"action": "undo"}
+
+
+def test_cloud_answers_piece_by_piece_without_special_options():
+    def handler(request):
+        assert "temperature" not in json.loads(request.content)
+        piece = {"choices": [{"delta": {"content": "a"}}]}
+        return httpx.Response(200, text=f"data: {json.dumps(piece)}\n\n")
+
+    assert list(cloud(handler).write("hi")) == ["a"]
+
+
+def test_cloud_problems_are_explained():
+    with pytest.raises(RemoteError, match="credit"):
+        cloud(lambda request: httpx.Response(402)).ask("x")
+    with pytest.raises(RemoteError, match="limit"):
+        cloud(lambda request: httpx.Response(429)).ask("x")
