@@ -1,0 +1,103 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Language } from "./api";
+  import { editor } from "./editor.svelte";
+
+  let { file = null, close }: { file?: File | null; close: () => void } = $props();
+
+  const languages: [Language, string][] = [
+    ["en", "English"],
+    ["de", "German"],
+    ["tr", "Turkish"],
+    ["ar", "Arabic"],
+    ["el", "Greek"],
+    ["ja", "Japanese"],
+  ];
+  let dialog: HTMLDialogElement;
+  let files = $state<FileList>();
+  let language = $state<Language>("en");
+  let handwritten = $state(false);
+  let busy = $state(false);
+  const chosen = $derived(files?.[0] ?? file);
+  const latin = $derived(["en", "de", "tr"].includes(language));
+
+  onMount(() => dialog.showModal());
+
+  async function open() {
+    if (!chosen) return;
+    busy = true;
+    if (await editor.add(chosen, language, latin && handwritten)) close();
+    busy = false;
+  }
+</script>
+
+<dialog bind:this={dialog} onclose={close}>
+  <form
+    onsubmit={(event) => {
+      event.preventDefault();
+      void open();
+    }}
+  >
+    <h2>Open a document</h2>
+    {#if file && !files?.length}<p>{file.name}</p>{/if}
+    <input
+      type="file"
+      aria-label="PDF or image"
+      accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
+      bind:files
+    />
+    <label>
+      Language
+      <select bind:value={language}>
+        {#each languages as [code, name] (code)}<option value={code}>{name}</option>{/each}
+      </select>
+    </label>
+    <label>
+      <input type="checkbox" bind:checked={handwritten} disabled={!latin} />
+      Handwritten{latin ? " (slower, uses a larger model)" : " (Latin script only for now)"}
+    </label>
+    <div>
+      <button type="button" onclick={() => dialog.close()}>Cancel</button>
+      <button class="main" disabled={!chosen || busy}>{busy ? "Opening…" : "Open"}</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  dialog {
+    width: 420px;
+    border: 0;
+    border-radius: 10px;
+    padding: 20px;
+    box-shadow: 0 10px 40px rgb(27 34 44 / 40%);
+  }
+
+  dialog::backdrop {
+    background: rgb(27 34 44 / 50%);
+  }
+
+  h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+  }
+
+  label {
+    display: block;
+    margin-top: 14px;
+  }
+
+  select {
+    margin-left: 8px;
+    padding: 4px 8px;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--paper);
+  }
+
+  div {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+</style>

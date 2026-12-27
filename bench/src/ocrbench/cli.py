@@ -15,7 +15,7 @@ from pathlib import Path
 
 import psutil
 
-from ocrbench import accel, correct, evaluate, history, visual
+from ocrbench import accel, correct, evaluate, history, requests, visual
 from ocrllm.ocr.engines import ENGINES
 from ocrllm.ocr.llama import LlamaServer
 from ocrllm.ocr.models import MODELS
@@ -475,6 +475,8 @@ def main() -> None:
     speed = commands.add_parser("accel")
     speed.add_argument("runtimes", nargs="+", choices=RUNTIMES)
     speed.add_argument("--rounds", type=int, default=2)
+    talk = commands.add_parser("requests")
+    talk.add_argument("model", choices=MODELS)
     look = commands.add_parser("visual")
     look.add_argument("model", choices=MODELS)
     look.add_argument("--count", type=int, default=4)
@@ -489,6 +491,18 @@ def main() -> None:
 
     if args.command == "forget":
         print(f"freed {MODELS[args.model].forget() / 1e9:.1f} GB")
+        return
+    if args.command == "requests":
+        server = LlamaServer(MODELS[args.model].fetch()[0])
+        try:
+            results = requests.run(server)
+        finally:
+            server.close()
+        save("requests", args.model, {"results": results})
+        for item in results:
+            if not item["good"]:
+                print(f"  wrong: {item['request']} -> {item['plan']}")
+        print(f"{args.model}: {requests.summary(results)}")
         return
     if args.command == "history":
         print(show_history(args.old, args.new))

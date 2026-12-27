@@ -1,0 +1,84 @@
+/* All colours live here. They follow Overleaf's editor for now. */
+:root {
+  --bar: #1b222c;
+  --side: #2f3a4c;
+  --side-active: #098842;
+  --side-text: #e7e9ee;
+  --green: #098842;
+  --green-dark: #046530;
+  --scan-back: #e7e9ee;
+  --paper: #ffffff;
+  --text: #1b222c;
+  --muted: #677283;
+  --rule: #d0d5dd;
+  --soft: #f4f5f6;
+  --hover: rgb(9 136 66 / 24%);
+  --mark: #fcc483;
+  --edited: #3265b2;
+  --danger: #b83a33;
+  --added: #d4f3dd;
+  --removed: #f9d6d5;
+
+  font-family: "Noto Sans", Lato, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  padding: 4px 14px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.main {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+button.main:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+
+button.plain {
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--edited);
+  outline-offset: 1px;
+}

@@ -42,7 +42,7 @@ class FakeModels:
     def prepare(self):
         pass
 
-    close_vision = close = prepare
+    close = prepare
 
 
 @pytest.fixture

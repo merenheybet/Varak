@@ -116,7 +116,7 @@ def create_app(data: Path, token: str, read=None, models=None) -> FastAPI:
     # Only one large model is loaded at a time: OCR and chat make room for each other.
     models = models or Models(make_room=process.close if process else lambda: None)
     queue = Queue(
-        store, read or process.read, files, events.send, before_large=models.close_vision
+        store, read or process.read, files, events.send, before_large=models.close
     )
     assistant = Assistant(store, models.think, models.look, files, events.send)
 

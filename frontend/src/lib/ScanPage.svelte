@@ -1,0 +1,114 @@
+<script lang="ts">
+  import { api, type Doc } from "./api";
+  import { editor } from "./editor.svelte";
+  import { near } from "./near";
+  import { boxOf, spotAt } from "./text";
+
+  let { info, doc, width }: { info: Doc["pages"][number]; doc: string; width: number } =
+    $props();
+
+  let visible = $state(false);
+  let picture = $state<string | null>(null);
+  let sheet: HTMLElement;
+
+  const page = $derived(editor.pages.get(info.number));
+  const spot = $derived(editor.hover?.page === info.number ? editor.hover : null);
+  const line = $derived(page?.lines.find((l) => l.id === spot?.line));
+  const word = $derived(line?.words[spot?.word ?? -1]);
+  // Only a few sizes, so that zooming does not fetch a new picture every time.
+  const size = $derived(width * devicePixelRatio > 1200 ? 2400 : 1200);
+
+  $effect(() => {
+    if (!visible) return;
+    void editor.load(info.number);
+    let gone = false;
+    let url: string | null = null;
+    void editor
+      .try(() => api.image(doc, info.number, size))
+      .then((blob) => {
+        if (!blob || gone) return;
+        url = URL.createObjectURL(blob);
+        picture = url;
+      });
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+      picture = null;
+    };
+  });
+
+  function find(event: MouseEvent) {
+    if (!page) return null;
+    const box = sheet.getBoundingClientRect();
+    return spotAt(
+      page,
+      (event.clientX - box.left) / box.width,
+      (event.clientY - box.top) / box.height,
+    );
+  }
+
+  function style(polygon: number[][], pad: number): string {
+    const box = boxOf(polygon);
+    const percent = (value: number) => `${value * 100}%`;
+    return (
+      `left:calc(${percent(box.left)} - ${pad}px);top:calc(${percent(box.top)} - ${pad}px);` +
+      `width:calc(${percent(box.right - box.left)} + ${2 * pad}px);` +
+      `height:calc(${percent(box.bottom - box.top)} + ${2 * pad}px)`
+    );
+  }
+</script>
+
+<!-- The same can be done with the keyboard on the text side. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div
+  class="sheet"
+  data-page={info.number}
+  bind:this={sheet}
+  style:width="{width}px"
+  style:height="{width / info.aspect}px"
+  {@attach near((now) => (visible = now))}
+  onpointermove={(event) => (editor.hover = find(event))}
+  onpointerleave={() => (editor.hover = null)}
+  onclick={(event) => {
+    const found = find(event);
+    if (found) editor.show(found, "text");
+  }}
+>
+  {#if picture}<img src={picture} alt="Page {info.number}" draggable="false" />{/if}
+  {#if line}<div class="line" style={style(line.polygon, 2)}></div>{/if}
+  {#if word}<div class="word" style={style(word.polygon, 1)}></div>{/if}
+</div>
+
+<style>
+  .sheet {
+    position: relative;
+    margin: 0 auto 12px;
+    background: var(--paper);
+    box-shadow: 0 1px 4px rgb(27 34 44 / 25%);
+    cursor: pointer;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .line,
+  .word {
+    position: absolute;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+  }
+
+  .line {
+    background: rgb(9 136 66 / 7%);
+  }
+
+  /* Soft edges, because the position within the line is an estimate. */
+  .word {
+    background: var(--hover);
+    border-radius: 4px;
+    box-shadow: 0 0 6px 3px var(--hover);
+  }
+</style>
