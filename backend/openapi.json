@@ -1,0 +1,1409 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "OCRLLM",
+  "version": "1"
+ },
+ "paths": {
+  "/api/v1/documents": {
+   "get": {
+    "summary": "List Documents",
+    "operationId": "list_documents_api_v1_documents_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Document"
+         },
+         "type": "array",
+         "title": "Response List Documents Api V1 Documents Get"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Add Document",
+    "operationId": "add_document_api_v1_documents_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_document_api_v1_documents_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Document"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}": {
+   "get": {
+    "summary": "Get Document",
+    "operationId": "get_document_api_v1_documents__document__get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Document"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete Document",
+    "operationId": "delete_document_api_v1_documents__document__delete",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/pages/{number}": {
+   "get": {
+    "summary": "Get Page",
+    "operationId": "get_page_api_v1_documents__document__pages__number__get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/pages/{number}/image": {
+   "get": {
+    "summary": "Get Image",
+    "description": "The page as a picture, at the nearest size that is large enough.",
+    "operationId": "get_image_api_v1_documents__document__pages__number__image_get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Number"
+      }
+     },
+     {
+      "name": "width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 4000,
+       "minimum": 1,
+       "default": 1200,
+       "title": "Width"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/pages/{number}/ocr": {
+   "post": {
+    "summary": "Read Page Again",
+    "description": "Reads the page again. Lines the user has edited are kept.",
+    "operationId": "read_page_again_api_v1_documents__document__pages__number__ocr_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Number"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/cancel": {
+   "post": {
+    "summary": "Cancel",
+    "operationId": "cancel_api_v1_documents__document__cancel_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/queue": {
+   "get": {
+    "summary": "Get Queue",
+    "operationId": "get_queue_api_v1_queue_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueueState"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Set Queue",
+    "operationId": "set_queue_api_v1_queue_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QueueState"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueueState"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/viewed": {
+   "put": {
+    "summary": "Set Viewed",
+    "description": "Tells the queue which page the user is looking at.",
+    "operationId": "set_viewed_api_v1_viewed_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Viewed"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lines/{line}": {
+   "patch": {
+    "summary": "Edit Line",
+    "description": "Returns the whole page, since a change can affect its paragraphs.",
+    "operationId": "edit_line_api_v1_lines__line__patch",
+    "parameters": [
+     {
+      "name": "line",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Line"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LineText"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lines/{line}/history": {
+   "get": {
+    "summary": "Line History",
+    "operationId": "line_history_api_v1_lines__line__history_get",
+    "parameters": [
+     {
+      "name": "line",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Line"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Version"
+         },
+         "title": "Response Line History Api V1 Lines  Line  History Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/search": {
+   "post": {
+    "summary": "Search",
+    "operationId": "search_api_v1_documents__document__search_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Search"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Match"
+         },
+         "title": "Response Search Api V1 Documents  Document  Search Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/replace": {
+   "post": {
+    "summary": "Replace",
+    "description": "Changes the chosen places as one step, which one undo reverts.",
+    "operationId": "replace_api_v1_documents__document__replace_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Replace"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Changed"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/undo": {
+   "post": {
+    "summary": "Undo",
+    "operationId": "undo_api_v1_documents__document__undo_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Step"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/redo": {
+   "post": {
+    "summary": "Redo",
+    "operationId": "redo_api_v1_documents__document__redo_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Step"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/events": {
+   "get": {
+    "summary": "Listen",
+    "description": "Server-sent events. Each one holds an Event as JSON.",
+    "operationId": "listen_api_v1_events_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "text/event-stream": {},
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Event"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_add_document_api_v1_documents_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "en",
+       "de",
+       "tr",
+       "el",
+       "ar",
+       "ja"
+      ],
+      "title": "Language"
+     },
+     "handwritten": {
+      "type": "boolean",
+      "title": "Handwritten",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "file",
+     "language"
+    ],
+    "title": "Body_add_document_api_v1_documents_post"
+   },
+   "Changed": {
+    "properties": {
+     "change": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Change"
+     },
+     "lines": {
+      "type": "integer",
+      "title": "Lines"
+     }
+    },
+    "type": "object",
+    "required": [
+     "change",
+     "lines"
+    ],
+    "title": "Changed"
+   },
+   "Document": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "en",
+       "de",
+       "tr",
+       "el",
+       "ar",
+       "ja"
+      ],
+      "title": "Language"
+     },
+     "handwritten": {
+      "type": "boolean",
+      "title": "Handwritten"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/PageInfo"
+      },
+      "type": "array",
+      "title": "Pages"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "language",
+     "handwritten",
+     "created",
+     "pages"
+    ],
+    "title": "Document"
+   },
+   "Event": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "page",
+       "document",
+       "queue"
+      ],
+      "title": "Type"
+     },
+     "document": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document"
+     },
+     "number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Number"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "queued",
+         "running",
+         "done",
+         "failed",
+         "cancelled"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type"
+    ],
+    "title": "Event",
+    "description": "One message on the event stream."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Line": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "original": {
+      "type": "string",
+      "title": "Original"
+     },
+     "polygon": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Polygon"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "ltr",
+       "rtl",
+       "vertical"
+      ],
+      "title": "Direction"
+     },
+     "confidence": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confidence"
+     },
+     "edited": {
+      "type": "boolean",
+      "title": "Edited"
+     },
+     "joins_next": {
+      "type": "boolean",
+      "title": "Joins Next",
+      "description": "Ends with a hyphen that splits a word"
+     },
+     "words": {
+      "items": {
+       "$ref": "#/components/schemas/Word"
+      },
+      "type": "array",
+      "title": "Words"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "text",
+     "original",
+     "polygon",
+     "direction",
+     "confidence",
+     "edited",
+     "joins_next",
+     "words"
+    ],
+    "title": "Line"
+   },
+   "LineText": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 10000,
+      "title": "Text"
+     },
+     "expected": {
+      "type": "string",
+      "title": "Expected",
+      "description": "The text being replaced, to notice conflicts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "expected"
+    ],
+    "title": "LineText"
+   },
+   "Match": {
+    "properties": {
+     "line": {
+      "type": "integer",
+      "title": "Line"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "start": {
+      "type": "integer",
+      "title": "Start"
+     },
+     "end": {
+      "type": "integer",
+      "title": "End"
+     },
+     "exact": {
+      "type": "boolean",
+      "title": "Exact",
+      "description": "False if it needs a closer look"
+     },
+     "edited": {
+      "type": "boolean",
+      "title": "Edited",
+      "description": "The user has already corrected this line"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "The whole line"
+     }
+    },
+    "type": "object",
+    "required": [
+     "line",
+     "page",
+     "start",
+     "end",
+     "exact",
+     "edited",
+     "text"
+    ],
+    "title": "Match"
+   },
+   "Page": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "done",
+       "failed",
+       "cancelled"
+      ],
+      "title": "Status"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "engine": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Engine"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/Line"
+      },
+      "type": "array",
+      "title": "Lines"
+     },
+     "paragraphs": {
+      "items": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "type": "array",
+      "title": "Paragraphs",
+      "description": "Line ids, in reading order"
+     }
+    },
+    "type": "object",
+    "required": [
+     "number",
+     "status",
+     "error",
+     "engine",
+     "seconds",
+     "lines",
+     "paragraphs"
+    ],
+    "title": "Page"
+   },
+   "PageInfo": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "done",
+       "failed",
+       "cancelled"
+      ],
+      "title": "Status"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "engine": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Engine"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     }
+    },
+    "type": "object",
+    "required": [
+     "number",
+     "status",
+     "error",
+     "engine",
+     "seconds"
+    ],
+    "title": "PageInfo"
+   },
+   "Place": {
+    "properties": {
+     "line": {
+      "type": "integer",
+      "title": "Line"
+     },
+     "start": {
+      "type": "integer",
+      "title": "Start"
+     },
+     "end": {
+      "type": "integer",
+      "title": "End"
+     },
+     "found": {
+      "type": "string",
+      "title": "Found",
+      "description": "The text at this place, to notice conflicts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "line",
+     "start",
+     "end",
+     "found"
+    ],
+    "title": "Place"
+   },
+   "QueueState": {
+    "properties": {
+     "paused": {
+      "type": "boolean",
+      "title": "Paused"
+     }
+    },
+    "type": "object",
+    "required": [
+     "paused"
+    ],
+    "title": "QueueState"
+   },
+   "Replace": {
+    "properties": {
+     "replacement": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Replacement"
+     },
+     "places": {
+      "items": {
+       "$ref": "#/components/schemas/Place"
+      },
+      "type": "array",
+      "maxItems": 20000,
+      "minItems": 1,
+      "title": "Places"
+     }
+    },
+    "type": "object",
+    "required": [
+     "replacement",
+     "places"
+    ],
+    "title": "Replace"
+   },
+   "Search": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Query"
+     }
+    },
+    "type": "object",
+    "required": [
+     "query"
+    ],
+    "title": "Search"
+   },
+   "Step": {
+    "properties": {
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label",
+      "description": "What was undone or redone, if anything"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label"
+    ],
+    "title": "Step"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "Version": {
+    "properties": {
+     "before": {
+      "type": "string",
+      "title": "Before"
+     },
+     "after": {
+      "type": "string",
+      "title": "After"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "undone": {
+      "type": "boolean",
+      "title": "Undone"
+     }
+    },
+    "type": "object",
+    "required": [
+     "before",
+     "after",
+     "source",
+     "label",
+     "created",
+     "undone"
+    ],
+    "title": "Version"
+   },
+   "Viewed": {
+    "properties": {
+     "document": {
+      "type": "string",
+      "title": "Document"
+     },
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     }
+    },
+    "type": "object",
+    "required": [
+     "document",
+     "number"
+    ],
+    "title": "Viewed"
+   },
+   "Word": {
+    "properties": {
+     "start": {
+      "type": "integer",
+      "title": "Start"
+     },
+     "end": {
+      "type": "integer",
+      "title": "End"
+     },
+     "polygon": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Polygon",
+      "description": "Corners as fractions of the page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "start",
+     "end",
+     "polygon"
+    ],
+    "title": "Word",
+    "description": "Offsets count Unicode code points in the line's text."
+   }
+  }
+ }
+}

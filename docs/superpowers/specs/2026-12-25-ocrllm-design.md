@@ -30,7 +30,7 @@ Three parts, each replaceable on its own:
 | Frontend | Svelte 5, TypeScript | Display and input only |
 | Shell | Tauri (fallback: Electron) | Window, installer, starting and stopping the backend |
 
-OCR and LLM inference run in worker processes separate from the API process. OCR models run through ONNX Runtime where possible. The LLM runs behind a replaceable runtime interface (section 3.5). Every required feature must work on both macOS and Windows without special hardware, so MLX and neural processors (NPUs) are optional accelerators.
+OCR and LLM inference run in worker processes separate from the API process. The OCR process ends after 20 quiet seconds, which frees its memory. The API process itself needs about 70 to 160 MB. OCR models run through ONNX Runtime where possible. The LLM runs behind a replaceable runtime interface (section 3.5). Every required feature must work on both macOS and Windows without special hardware, so MLX and neural processors (NPUs) are optional accelerators.
 
 ### 2.1 Frontend/backend separation
 
@@ -127,6 +127,22 @@ The app finds text that was highlighted in the scan, by looking for coloured are
 - The user can change or remove a detected highlight. Exports can include them where the format allows it.
 - Coloured paper, coloured ink and shadows must not count as highlights.
 - Measured on the reference pages by how many highlighted words are found, and how many are marked wrongly.
+
+### 3.8 Word positions
+
+OCR gives a position for each line. The place of a word within its line is estimated by counting letters, weighted by their usual width, with no analysis of single words. Positions follow the original text, so edits do not shift other words.
+
+Measured on 2026-12-27 against PP-OCR's own word boxes: the right word in 92 to 100% of cases on Latin and Greek print, and 77 to 87% on Latin handwriting. Arabic reached 76%, but the yardstick itself is unreliable there.
+
+### 3.9 Chat and AI edits
+
+The user can ask for changes in a chat panel or in a comment on selected text.
+
+- The model only turns a request into an action, such as "replace A with B". The backend finds the matches and applies the change.
+- Every change shows a preview first. Matches inside longer words or in other capitals start unticked.
+- An "auto-apply" setting, off by default, applies exact matches without a preview. Uncertain matches always need a tick.
+- Each change is one step that a single undo reverts.
+- A small model stays loaded while a document is open. A large vision model loads only when it is needed.
 
 ## 4. Data
 
