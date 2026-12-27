@@ -95,8 +95,9 @@ def run_check(pages) -> None:
         print(f"{language:3} {kind:12} {total} pages, {done} with truth")
 
 
-def run_ocr(pages, name: str) -> None:
-    results = {}
+def run_ocr(pages, name: str, keep: bool = False) -> None:
+    """keep adds the given pages to earlier results instead of replacing them."""
+    results = load("ocr", name)["pages"] if keep else {}
     with PeakMemory() as memory:
         engine = ENGINES[name]()
         try:
@@ -462,7 +463,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="ocrbench")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
-    commands.add_parser("ocr").add_argument("engine", choices=ENGINES)
+    read = commands.add_parser("ocr")
+    read.add_argument("engine", choices=ENGINES)
+    read.add_argument("--only", nargs="+", help="page ids, or how they start")
     commands.add_parser("draft").add_argument("engine", choices=ENGINES)
     fix = commands.add_parser("correct")
     fix.add_argument("runtime", choices=RUNTIMES)
@@ -494,7 +497,9 @@ def main() -> None:
     if args.command == "check":
         run_check(pages)
     elif args.command == "ocr":
-        run_ocr(pages, args.engine)
+        if args.only:
+            pages = [p for p in pages if p.id.startswith(tuple(args.only))]
+        run_ocr(pages, args.engine, keep=bool(args.only))
     elif args.command == "draft":
         run_draft(pages, args.engine)
     elif args.command == "correct":

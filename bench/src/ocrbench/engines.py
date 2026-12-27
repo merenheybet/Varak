@@ -3,11 +3,14 @@
 from dataclasses import dataclass
 
 import numpy as np
+from rapidfuzz.distance import Levenshtein
 from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
+from ocrbench.align import align
 from ocrbench.layout import reading_order
 from ocrbench.llama import LlamaServer
+from ocrbench.metrics import normalize
 from ocrbench.models import MODELS
 from ocrbench.nemotron import NemotronEngine
 from ocrbench.pages import fit_megapixels
@@ -112,7 +115,45 @@ class VisionEngine:
         self._server.close()
 
 
+def place(found: list[Line], text: str, script: str, aspect: float) -> list[Line]:
+    """Puts accurate text into the found lines. Confidence is how well they agree."""
+    result = []
+    for line, part in zip(found, align(found, text, script, aspect), strict=True):
+        if part:
+            agreement = Levenshtein.normalized_similarity(
+                normalize(line.text, script), normalize(part, script)
+            )
+            result.append(Line(part, line.polygon, agreement, line.section))
+    return result
+
+
+class PlacedEngine:
+    """Text from a whole-page model, positions from PP-OCR."""
+
+    def __init__(self, reader, finder: PaddleEngine):
+        self._reader = reader
+        self._finder = finder
+
+    def supports(self, script: str) -> bool:
+        return self._reader.supports(script) and self._finder.supports(script)
+
+    def read(self, image: Image.Image, script: str) -> list[Line]:
+        found = self._finder.read(image, script)
+        text = "\n".join(line.text for line in self._reader.read(image, script))
+        return place(found, text, script, image.width / image.height)
+
+    def close(self) -> None:
+        self._reader.close()
+        self._finder.close()
+
+
 ENGINES = {
+    "nuqta-placed": lambda: PlacedEngine(
+        VisionEngine("nuqta-small", by_line=False), PaddleEngine(5)
+    ),
+    "qwen-placed": lambda: PlacedEngine(
+        VisionEngine("qwen-vision", by_line=False), PaddleEngine(6)
+    ),
     "nemotron-page": NemotronEngine,
     "nemotron-page-full": lambda: NemotronEngine(None),
     "ppocr5": lambda: PaddleEngine(5),
