@@ -323,6 +323,105 @@
     }
    }
   },
+  "/api/v1/documents/{document}/export": {
+   "get": {
+    "summary": "Export Document",
+    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines. Both do not concern PDFs.",
+    "operationId": "export_document_api_v1_documents__document__export_get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "docx",
+        "txt",
+        "md",
+        "pdf"
+       ],
+       "type": "string",
+       "title": "Format"
+      }
+     },
+     {
+      "name": "first",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1,
+       "title": "First"
+      }
+     },
+     {
+      "name": "last",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last"
+      }
+     },
+     {
+      "name": "breaks",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": true,
+       "title": "Breaks"
+      }
+     },
+     {
+      "name": "by_line",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "By Line"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/octet-stream": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/documents/{document}/pages/{number}/ocr": {
    "post": {
     "summary": "Read Page Again",

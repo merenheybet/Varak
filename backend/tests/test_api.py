@@ -448,3 +448,16 @@ def test_doubtful_words_can_be_confirmed(client, document):
     after = client.post(url, json={"word": 0, "text": "Callough"}).json()
     assert [word["doubt"] for word in after["lines"][0]["words"]] == [0, 0, 2]
     assert found(2) == [(2, "Callough")]
+
+
+def test_export(client, document):
+    def get(**choice):
+        return client.get(f"{document}/export", params=choice)
+
+    assert "Callough and Callough" in get(format="txt").text
+    assert get(format="docx").content[:2] == b"PK"
+    assert get(format="pdf").content[:4] == b"%PDF"
+    # The second page could not be read, and there is no third one.
+    assert get(format="txt", first=2).status_code == 422
+    assert get(format="pdf", first=3).status_code == 422
+    assert get(format="odt").status_code == 422

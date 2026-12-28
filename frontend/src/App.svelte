@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import ChatPanel from "./lib/ChatPanel.svelte";
   import { editor } from "./lib/editor.svelte";
+  import ExportDialog from "./lib/ExportDialog.svelte";
   import FindPanel from "./lib/FindPanel.svelte";
   import Library from "./lib/Library.svelte";
   import OpenDialog from "./lib/OpenDialog.svelte";
@@ -14,6 +15,7 @@
 
   let opening = $state(false);
   let settings = $state(false);
+  let exporting = $state(false);
   let dropped = $state<File | null>(null);
   let share = $state(50);
   let panes = $state<HTMLElement>();
@@ -38,7 +40,7 @@
   }
 
   function key(event: KeyboardEvent) {
-    if (!(event.metaKey || event.ctrlKey) || opening || settings) return;
+    if (!(event.metaKey || event.ctrlKey) || opening || settings || exporting) return;
     const typing = (event.target as HTMLElement).matches("input, textarea");
     const pressed = event.key.toLowerCase();
     if (pressed === "o") {
@@ -96,6 +98,7 @@
     <button disabled={!editor.doc} aria-pressed={editor.panel === "chat"} onclick={() => toggle("chat")}>
       Chat
     </button>
+    <button disabled={!editor.doc} onclick={() => (exporting = true)}>Export</button>
     <button onclick={() => (settings = true)}>Settings</button>
   </header>
   <Tabs />
@@ -135,6 +138,9 @@
 </div>
 
 {#if settings}<SettingsDialog close={() => (settings = false)} />{/if}
+{#if exporting && editor.doc}
+  <ExportDialog doc={editor.doc} close={() => (exporting = false)} />
+{/if}
 {#if opening}<OpenDialog file={dropped} close={() => (opening = false)} />{/if}
 
 <style>

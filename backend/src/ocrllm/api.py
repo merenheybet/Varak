@@ -15,8 +15,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pypdf.errors import PyPdfError
 
-from ocrllm import schemas
+from ocrllm import export, schemas
 from ocrllm.assistant import Assistant
 from ocrllm.doubt import current_risks, level, origins
 from ocrllm.models import Models
@@ -27,6 +28,7 @@ from ocrllm.paragraphs import group, joins_next, keeps_hyphen
 from ocrllm.positions import pieces, word_boxes
 from ocrllm.remote import RemoteError, connect
 from ocrllm.search import find_in, replacements
+from ocrllm.searchable import searchable
 from ocrllm.settings import Settings
 from ocrllm.store import Conflict, Missing, Store
 from ocrllm.worker import LANGUAGES, OcrProcess, Queue
@@ -305,6 +307,61 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         return Response(
             content, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"}
         )
+
+    @api.get(
+        "/documents/{document}/export",
+        response_class=Response,
+        responses={200: {"content": {"application/octet-stream": {}}}},
+    )
+    def export_document(
+        document: str,
+        format: schemas.ExportFormat,
+        first: Annotated[int, Query(ge=1)] = 1,
+        last: Annotated[int | None, Query(ge=1)] = None,
+        breaks: bool = True,
+        by_line: bool = False,
+    ):
+        """The corrected text as a file. Pages that are not read yet have no text.
+
+        breaks keeps the pages apart, by_line the lines. Both do not concern PDFs.
+        """
+        info = store.document(document)
+        chosen = [
+            page
+            for page in info["pages"]
+            if first <= page["number"] <= (last or page["number"])
+        ]
+        if not chosen:
+            raise HTTPException(422, "This document has no such pages")
+
+        def full(number: int) -> dict:
+            return get_page(document, number)
+
+        if format == "pdf":
+            try:
+                content = searchable(
+                    files / info["file"], chosen, lambda n: full(n)["lines"]
+                )
+            except (PyPdfError, ValueError, KeyError, TypeError) as problem:
+                reason = "This PDF cannot be changed. Please export the text instead"
+                raise HTTPException(422, reason) from problem
+        else:
+            write = {
+                "docx": export.word,
+                "md": export.markdown,
+                "txt": export.plain,
+            }[format]
+            sheets = [
+                export.sheet(full(page["number"]), by_line)
+                for page in chosen
+                if page["status"] == "done"
+            ]
+            if not any(sheet.passages for sheet in sheets):
+                raise HTTPException(422, "None of these pages has been read yet")
+            content = write(sheets, breaks, by_line)
+            if isinstance(content, str):
+                content = content.encode()
+        return Response(content, media_type="application/octet-stream")
 
     @api.post("/documents/{document}/pages/{number}/ocr", status_code=202)
     def read_page_again(

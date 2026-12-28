@@ -259,7 +259,7 @@ Each phase gets its own implementation plan.
 
 ## 9. Not in the first version
 
-Accounts, syncing, training on corrections, editing in Reading view, splitting and merging lines, and searchable PDF export.
+Accounts, syncing, training on corrections, editing in Reading view, and splitting and merging lines.
 
 ## 10. Known risks
 

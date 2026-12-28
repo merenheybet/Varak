@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 Language = Literal["en", "de", "tr", "el", "ar", "ja", "auto"]
 Helper = Literal["local", "server", "cloud"]
+ExportFormat = Literal["docx", "txt", "md", "pdf"]
 Status = Literal["queued", "running", "done", "failed", "cancelled"]
 Point = tuple[float, float]
 

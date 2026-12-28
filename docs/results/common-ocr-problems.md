@@ -16,6 +16,10 @@ Errors are wrong characters. "Before" is version 0.6.
 | Lost hyphens, [docling 6276](https://github.com/docling-project/docling/issues/6276) | "well-developed" became "welldeveloped" in the full text | Hyphen kept |
 | Protected PDFs, [docling 1081](https://github.com/docling-project/docling/issues/1081) | Only an error message | The app asks for the password |
 
+Added later, with version 0.9: **searchable PDFs**, where other tools often store Arabic
+backwards. Ours was read back in the right order by PDFium (Chrome) and by Apple's PDF
+reader (Preview). Adobe Reader was not tested.
+
 Found on the way:
 
 - **Crash.** The app could stop when it drew several PDF pages at the same moment,
@@ -43,5 +47,4 @@ Found on the way:
 ## Not fixed yet
 
 - Tables are read as plain lines.
-- There is no export, so also no searchable PDF.
 - Memory use over very long runs was not measured in this round.

@@ -13,6 +13,7 @@ export type Place = Schemas["Place"];
 export type ServerEvent = Schemas["Event"];
 export type Language = Doc["language"];
 export type Helper = Doc["reader"];
+export type Format = "docx" | "txt" | "md" | "pdf";
 export type Doubt = Schemas["Doubt"];
 export type Way = NonNullable<Schemas["ReadAgain"]["reader"]>;
 export type Settings = Schemas["Settings"];
@@ -97,6 +98,15 @@ export const api = {
       places,
       later,
     }),
+  export: async (
+    id: string,
+    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean },
+  ) => {
+    const query = new URLSearchParams(
+      Object.entries(choice).map(([name, value]) => [name, String(value)]),
+    );
+    return (await call("GET", `/documents/${id}/export?${query}`)).blob();
+  },
   doubts: (id: string, least: number) =>
     json<Doubt[]>("GET", `/documents/${id}/doubts?least=${least}`),
   confirm: (doubt: Doubt) =>

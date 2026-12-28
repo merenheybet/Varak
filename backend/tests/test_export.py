@@ -1,0 +1,123 @@
+import io
+import zipfile
+
+import pypdfium2
+import pytest
+from PIL import Image
+from pypdf import PdfReader
+
+from ocrllm import export
+from ocrllm.positions import word_boxes
+from ocrllm.searchable import searchable
+
+
+def line(key, text, top=0.1, direction="ltr", joins=False, keeps=False, role="text"):
+    polygon = [[0.1, top], [0.9, top], [0.9, top + 0.04], [0.1, top + 0.04]]
+    script = "arabic" if direction == "rtl" else "latin"
+    return {
+        "id": key,
+        "text": text,
+        "direction": direction,
+        "role": role,
+        "joins_next": joins,
+        "keeps_hyphen": keeps,
+        "polygon": polygon,
+        "words": word_boxes(text, text, polygon, script, direction == "vertical"),
+    }
+
+
+def page(number, lines, paragraphs):
+    return {"number": number, "lines": lines, "paragraphs": paragraphs}
+
+
+@pytest.fixture
+def sheets():
+    first = page(
+        1,
+        [
+            line(1, "7", role="page_number"),
+            line(2, "A well-", joins=True, keeps=True),
+            line(3, "made para-", joins=True),
+            line(4, "graph & <more>"),
+            line(5, "كان مولده", direction="rtl"),
+            line(6, "The end of a sen-"),
+        ],
+        [[2, 3, 4], [5], [6]],
+    )
+    second = page(2, [line(7, "tence. 東京は"), line(8, "首都")], [[7, 8]])
+    return [export.sheet(x, by_line=False) for x in (first, second)]
+
+
+def test_paragraphs_are_joined_as_in_the_app(sheets):
+    assert [x.text for x in sheets[0].passages] == [
+        "A well-made paragraph & <more>",
+        "كان مولده",
+        "The end of a sen-",
+    ]
+    assert sheets[1].passages[0].text == "tence. 東京は首都"
+
+
+def test_plain_text_with_and_without_pages(sheets):
+    apart = export.plain(sheets, breaks=True, by_line=False)
+    assert apart.startswith("[Page 1 (printed: 7)]\n\nA well-made") and "[Page 2]" in apart
+    assert "The end of a sentence. 東京は首都" in export.plain(sheets, False, False)
+    # Exporting twice gives the same text.
+    assert export.plain(sheets, breaks=True, by_line=False) == apart
+
+
+def test_markdown_shows_the_text_as_it_is():
+    text = "1. *no* list #1"
+    sheet = export.Sheet(1, None, [export.Passage(text, False)])
+    assert "1\\. \\*no\\* list #1" in export.markdown([sheet], True, False)
+
+
+def test_word_file(sheets):
+    data = export.word(sheets, breaks=True, by_line=False)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        assert archive.testzip() is None
+        document = archive.read("word/document.xml").decode()
+    assert "paragraph &amp; &lt;more&gt;" in document
+    assert document.count("<w:pageBreakBefore/>") == 1 and document.count("<w:bidi/>") == 1
+
+
+def found_in(data, number=0):
+    with pypdfium2.PdfDocument(data) as pdf:
+        return pdf[number].get_textpage().get_text_range()
+
+
+ARABIC = "ذكره في كتابه (al-Daw) سنة 1490"
+
+
+def test_searchable_pdf_of_a_picture(tmp_path):
+    Image.new("RGB", (800, 1000), "white").save(tmp_path / "a.png")
+    lines = [line(1, "The well-made page"), line(2, ARABIC, 0.3, "rtl")]
+    data = searchable(tmp_path / "a.png", [{"number": 1, "angle": 0}], lambda n: lines)
+    text = found_in(data)
+    assert "The well-made page" in text and "كتابه" in text
+    assert "al-Daw" in text and "1490" in text
+
+
+@pytest.mark.parametrize("angle", [0, 90, 180, 270, 357])
+def test_turned_pdf_pages_are_put_upright(tmp_path, angle):
+    Image.new("RGB", (800, 1000), "white").save(tmp_path / "a.pdf", resolution=100)
+    page = {"number": 1, "angle": angle}
+    data = searchable(tmp_path / "a.pdf", [page], lambda n: [line(1, "Some words")])
+    [result] = PdfReader(io.BytesIO(data)).pages
+    wide = float(result.mediabox.width) > float(result.mediabox.height)
+    assert wide == (angle in (90, 270))
+    with pypdfium2.PdfDocument(data) as pdf:
+        text = pdf[0].get_textpage()
+        assert "Some words" in text.get_text_range()
+        left, bottom, _, top = text.get_charbox(0)
+        # Near the top left, wherever the page was turned from.
+        assert left < 0.2 * pdf[0].get_width() and bottom > 0.8 * pdf[0].get_height()
+
+
+def test_an_old_hidden_layer_is_replaced_and_unread_pages_stay(tmp_path):
+    Image.new("RGB", (800, 1000), "white").save(tmp_path / "a.png")
+    one = [{"number": 1, "angle": 0}]
+    old = searchable(tmp_path / "a.png", one, lambda n: [line(1, "wrnog text")])
+    (tmp_path / "old.pdf").write_bytes(old)
+    new = searchable(tmp_path / "old.pdf", one, lambda n: [line(1, "right text")])
+    assert "right text" in found_in(new) and "wrnog" not in found_in(new)
+    assert "wrnog" in found_in(searchable(tmp_path / "old.pdf", one, lambda n: []))
