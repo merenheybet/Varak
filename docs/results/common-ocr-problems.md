@@ -16,7 +16,8 @@ Errors are wrong characters. "Before" is version 0.6.
 | Lost hyphens, [docling 6276](https://github.com/docling-project/docling/issues/6276) | "well-developed" became "welldeveloped" in the full text | Hyphen kept |
 | Protected PDFs, [docling 1081](https://github.com/docling-project/docling/issues/1081) | Only an error message | The app asks for the password |
 
-Added later, with version 0.9: **searchable PDFs**, where other tools often store Arabic
+Added later: columns in the right order and tables, see
+[sections and tables](sections-and-tables.md), with version 0.10. And with version 0.9: **searchable PDFs**, where other tools often store Arabic
 backwards. Ours was read back in the right order by PDFium (Chrome) and by Apple's PDF
 reader (Preview). Adobe Reader was not tested.
 
@@ -46,5 +47,4 @@ Found on the way:
 
 ## Not fixed yet
 
-- Tables are read as plain lines.
 - Memory use over very long runs was not measured in this round.

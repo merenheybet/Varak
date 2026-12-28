@@ -1,5 +1,5 @@
 """Command line: check, draft, ocr, correct, report, record, history,
-accel, visual, approaches, certainty, forget."""
+accel, visual, approaches, certainty, tables, forget."""
 
 import argparse
 import datetime
@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import psutil
 
-from ocrbench import accel, approaches, certainty, correct, evaluate, history, requests, visual
+from ocrbench import accel, approaches, certainty, correct, grids, evaluate, history, requests, visual
 from ocrllm.ocr import straight
 from ocrllm.ocr.engines import ENGINES as SINGLE
 from ocrllm.ocr.engines import PaddleEngine
@@ -25,6 +25,9 @@ from ocrllm.ocr.models import MODELS
 from ocrbench.pages import load_image, load_manifest
 from ocrbench.runtimes import RUNTIMES
 from ocrbench.whole import WHOLE
+from ocrllm.positions import word_boxes
+from ocrllm.sections import sections
+from ocrllm.worker import OcrProcess, Task
 
 ENGINES = SINGLE | WHOLE
 ROOT = Path(__file__).resolve().parents[3]
@@ -371,6 +374,46 @@ def run_approaches(pages, model: str, every: bool = False) -> None:
     print(table(head.split("|"), rows))
 
 
+def run_tables() -> None:
+    """Reads the table pages as the app does, and scores their rows and columns."""
+    process = OcrProcess()
+    rows = []
+    try:
+        for file, truth in grids.load(MANIFEST.parent / "tables"):
+            result = process.read(Task(file, 1, "auto", "mixed"))
+            lines = [
+                line
+                | {"id": index, "role": "text"}
+                | {
+                    "words": word_boxes(
+                        line["text"],
+                        line["text"],
+                        line["polygon"],
+                        "latin",
+                        False,
+                        line["marks"],
+                    )
+                }
+                for index, line in enumerate(result["lines"])
+            ]
+            known = {line["id"]: line for line in lines}
+            for section in sections(lines, result["aspect"]):
+                if not section["table"]:
+                    continue
+                own = [x for x in lines if x["block"] == section["block"]]
+                xs, ys = zip(*(p for x in own for p in x["polygon"]), strict=True)
+                true = grids.true_pairs(truth, (min(xs), min(ys), max(xs), max(ys)))
+                found = grids.found_pairs(section["table"], known)
+                right, complete = grids.score(found, true)
+                size = f"{len(section['table']['rows'])} x {section['table']['columns']}"
+                rows.append(
+                    [file.stem, size, f"{right:.0%}", f"{complete:.0%}", str(len(true))]
+                )
+    finally:
+        process.close()
+    print(table("Page|Rows x columns|Right|Complete|Pairs".split("|"), rows))
+
+
 def table(headers: list[str], rows: list[list[str]]) -> str:
     lines = [headers, ["---"] * len(headers), *rows]
     return "\n".join("| " + " | ".join(row) + " |" for row in lines)
@@ -566,6 +609,7 @@ def main() -> None:
     several.add_argument("--every-line", action="store_true")
     several.add_argument("--only", nargs="+", help="page ids, or how they start")
     commands.add_parser("certainty")
+    commands.add_parser("tables")
     record = commands.add_parser("record")
     record.add_argument("version")
     record.add_argument("note")
@@ -589,6 +633,9 @@ def main() -> None:
             if not item["good"]:
                 print(f"  wrong: {item['request']} -> {item['plan']}")
         print(f"{args.model}: {requests.summary(results)}")
+        return
+    if args.command == "tables":
+        run_tables()
         return
     if args.command == "history":
         print(show_history(args.old, args.new))
