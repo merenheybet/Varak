@@ -196,6 +196,46 @@ export interface paths {
         patch: operations["edit_line_api_v1_lines__line__patch"];
         trace?: never;
     };
+    "/api/v1/documents/{document}/doubts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doubts
+         * @description The words that may have been misread, in reading order.
+         */
+        get: operations["doubts_api_v1_documents__document__doubts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lines/{line}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description Notes that the user has checked this word and found it right.
+         */
+        post: operations["confirm_api_v1_lines__line__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lines/{line}/history": {
         parameters: {
             query?: never;
@@ -517,10 +557,10 @@ export interface components {
              */
             language: "en" | "de" | "tr" | "el" | "ar" | "ja" | "auto";
             /**
-             * Handwritten
+             * Accurate
              * @default false
              */
-            handwritten: boolean;
+            accurate: boolean;
             /**
              * Prepare
              * @default false
@@ -558,6 +598,19 @@ export interface components {
              */
             later: boolean;
         };
+        /** Confirm */
+        Confirm: {
+            /**
+             * Word
+             * @description Position in the line's words
+             */
+            word: number;
+            /**
+             * Text
+             * @description The word, to notice conflicts
+             */
+            text: string;
+        };
         /** Document */
         Document: {
             /** Id */
@@ -569,8 +622,11 @@ export interface components {
              * @enum {string}
              */
             language: "en" | "de" | "tr" | "el" | "ar" | "ja" | "auto";
-            /** Handwritten */
-            handwritten: boolean;
+            /**
+             * Accurate
+             * @description Read by the larger, slower model
+             */
+            accurate: boolean;
             /**
              * Prepare
              * @description Show progress until every page is read
@@ -593,6 +649,23 @@ export interface components {
             prepare: boolean;
         };
         /**
+         * Doubt
+         * @description A word that may have been misread.
+         */
+        Doubt: {
+            /** Page */
+            page: number;
+            /** Line */
+            line: number;
+            /**
+             * Word
+             * @description Position in the line's words
+             */
+            word: number;
+            /** Text */
+            text: string;
+        };
+        /**
          * Event
          * @description One message on the event stream.
          */
@@ -601,7 +674,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "page" | "document" | "queue" | "message" | "writing";
+            type: "page" | "document" | "queue" | "message" | "writing" | "doubts";
             /** Document */
             document?: string | null;
             /** Number */
@@ -843,8 +916,11 @@ export interface components {
         };
         /** ReadAgain */
         ReadAgain: {
-            /** Reader */
-            reader?: ("local" | "server" | "cloud") | null;
+            /**
+             * Reader
+             * @description Who reads this page. None: as the whole document
+             */
+            reader?: ("fast" | "accurate" | "server" | "cloud") | null;
         };
         /** Replace */
         Replace: {
@@ -984,6 +1060,12 @@ export interface components {
                 number,
                 number
             ][];
+            /**
+             * Doubt
+             * @description How likely a misreading is: 0 not marked, 3 most likely
+             * @default 0
+             */
+            doubt: number;
         };
     };
     responses: never;
@@ -1400,6 +1482,74 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LineText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doubts_api_v1_documents__document__doubts_get: {
+        parameters: {
+            query?: {
+                least?: number;
+            };
+            header?: never;
+            path: {
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doubt"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_v1_lines__line__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Confirm"];
             };
         };
         responses: {

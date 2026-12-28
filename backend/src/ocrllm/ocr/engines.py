@@ -1,12 +1,13 @@
 """OCR engines. Each takes an image and returns lines."""
 
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from rapidfuzz.distance import Levenshtein
 from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+from rapidocr.ch_ppocr_rec.typings import TextRecInput
 
 from ocrllm.ocr.align import align
 from ocrllm.ocr.ink import ink_box, ink_of
@@ -27,6 +28,17 @@ class Line:
     confidence: float | None = None
     # Block type, such as Title or Text, from engines that detect it.
     section: str | None = None
+    # How sure the reader was of each letter, not counting spaces.
+    certain: tuple[float, ...] | None = None
+    # What a second reader read in the same place.
+    other: str | None = None
+
+
+@dataclass(frozen=True)
+class Reading:
+    text: str
+    confidence: float
+    certain: tuple[float, ...] | None = None
 
 
 _V5 = {
@@ -62,9 +74,11 @@ class PaddleEngine:
             )
         return self._loaded[script]
 
-    def find(self, image: Image.Image) -> tuple[list, list[np.ndarray]]:
+    def find(
+        self, image: Image.Image, script: str = "latin"
+    ) -> tuple[list, list[np.ndarray]]:
         """The places of all lines, and a level picture of each."""
-        engine = self.loaded("latin")
+        engine = self.loaded(script)
         pixels = np.asarray(image)[:, :, ::-1]
         found = engine(pixels, use_det=True, use_cls=False, use_rec=False)
         if found.boxes is None:
@@ -73,31 +87,32 @@ class PaddleEngine:
         pieces = engine.crop_text_regions(pixels, found.boxes)
         return [(box / size).tolist() for box in found.boxes], pieces
 
-    def recognise(
-        self, pieces: list[np.ndarray], script: str
-    ) -> list[tuple[str, float]]:
-        """Text and confidence of each piece."""
+    def recognise(self, pieces: list[np.ndarray], script: str) -> list[Reading]:
         if not pieces:
             return []
-        result = self.loaded(script).recognize_txt(pieces)
-        return [
-            (text, float(score))
-            for text, score in zip(result.txts, result.scores, strict=True)
-        ]
+        model = self.loaded(script)._load_rec_model()
+        result = model(TextRecInput(img=pieces, return_word_box=True))
+        if result.txts is None:
+            return [Reading("", 0.0)] * len(pieces)
+        readings = []
+        for text, score, words in zip(
+            result.txts, result.scores, result.word_results, strict=True
+        ):
+            groups = getattr(words, "char_confs", None) or []
+            certain = tuple(float(x) for group in groups for x in group)
+            # Arabic comes in another order here, so its letters cannot be matched.
+            fits = script != "arabic" and len(certain) == len("".join(text.split()))
+            readings.append(Reading(text, float(score), certain if fits else None))
+        return readings
 
     def read(self, image: Image.Image, script: str) -> list[Line]:
-        # RapidOCR keeps the choices of its last call unless all of them are given.
-        # Its check for single lines that are upside down (cls) turns many good lines,
-        # in Greek and old German print above all. straight.py turns whole pages instead.
-        result = self.loaded(script)(
-            np.asarray(image)[:, :, ::-1], use_det=True, use_cls=False, use_rec=True
-        )
-        if result.boxes is None or result.txts is None:
-            return []
-        size = np.array([image.width, image.height])
+        # RapidOCR also has a check for single lines that are upside down (cls). It is
+        # left out, because it turns many good lines, in Greek and old German print
+        # above all. straight.py turns whole pages instead.
+        polygons, pieces = self.find(image, script)
         lines = [
-            Line(text, (box / size).tolist(), float(score))
-            for box, text, score in zip(result.boxes, result.txts, result.scores)
+            Line(x.text, polygon, x.confidence, certain=x.certain)
+            for polygon, x in zip(polygons, self.recognise(pieces, script), strict=True)
         ]
         return reading_order(lines, image.width / image.height, script)
 
@@ -135,8 +150,15 @@ class VisionEngine:
         prompt = self._model.prompt
         if self._finder is None:
             page = fit_megapixels(image, self._model.page_megapixels)
-            text = self._server.ask(prompt, page)
-            return [Line(t.strip()) for t in text.splitlines() if t.strip()]
+            text, likely = self._server.ask_with_certainty(prompt, page)
+            result, start = [], 0
+            for row in text.splitlines(keepends=True):
+                own = likely[start : start + len(row)]
+                start += len(row)
+                certain = tuple(x for c, x in zip(row, own) if not c.isspace())
+                if row.strip():
+                    result.append(Line(row.strip(), certain=certain))
+            return result
         return [
             Line(
                 " ".join(self._server.ask(prompt, crop(image, found.polygon)).split()),
@@ -211,7 +233,25 @@ def place(
             agreement = Levenshtein.normalized_similarity(
                 normalize(line.text, script), normalize(part, script)
             )
-            result.append(Line(part, line.polygon, agreement, line.section))
+            result.append(
+                Line(part, line.polygon, agreement, line.section, other=line.text)
+            )
+    return result
+
+
+def share_certainty(lines: list[Line], certain: list[float]) -> list[Line]:
+    """Hands the certainty of each letter on to the lines the letters were placed in.
+
+    Placing keeps all letters in their order, so they can simply be counted.
+    """
+    counts = [len("".join(line.text.split())) for line in lines]
+    if sum(counts) != len(certain):
+        return lines
+    result, start = [], 0
+    for line, count in zip(lines, counts, strict=True):
+        own = tuple(certain[start : start + count])
+        result.append(replace(line, certain=own))
+        start += count
     return result
 
 
@@ -227,7 +267,9 @@ class PlacedEngine:
         return self._reader.supports(script) and self._finder.supports(script)
 
     def read(self, image: Image.Image, script: str) -> list[Line]:
-        text = "\n".join(line.text for line in self._reader.read(image, script))
+        read = self._reader.read(image, script)
+        text = "\n".join(line.text for line in read)
+        certain = [x for line in read for x in line.certain or ()]
         finder = self._finder
         if script == MIXED:
             # What was read tells which alphabet the lines have to be found in.
@@ -238,9 +280,10 @@ class PlacedEngine:
         if not found:
             # No line was found at all, so the whole page is the best place we have.
             page = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
-            return [Line(x, page, 0.0) for x in text.splitlines() if x.strip()]
+            return [replace(x, polygon=page, confidence=0.0) for x in read]
         free = free_places(found, ink_of(image), script)
-        return place(found, text, script, image.width / image.height, free)
+        lines = place(found, text, script, image.width / image.height, free)
+        return share_certainty(lines, certain)
 
     def close(self) -> None:
         self._reader.close()

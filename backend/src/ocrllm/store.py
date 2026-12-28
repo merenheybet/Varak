@@ -16,7 +16,7 @@ from ocrllm.search import Conflict
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, file TEXT NOT NULL,
-  language TEXT NOT NULL, handwritten INTEGER NOT NULL, created REAL NOT NULL
+  language TEXT NOT NULL, accurate INTEGER NOT NULL, created REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pages (
   id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
@@ -62,7 +62,7 @@ _ADDED = {
         "reader": "TEXT NOT NULL DEFAULT 'local'",
     },
     "pages": {"reader": "TEXT", "angle": "REAL NOT NULL DEFAULT 0"},
-    "lines": {"marks": "TEXT"},
+    "lines": {"marks": "TEXT", "doubts": "TEXT"},
 }
 
 
@@ -79,6 +79,12 @@ class Store:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.executescript(_SCHEMA)
+        old = {row["name"] for row in self._db.execute("PRAGMA table_info(documents)")}
+        if "handwritten" in old:
+            # Until version 0.7, this choice was only offered for handwriting.
+            self._db.execute(
+                "ALTER TABLE documents RENAME COLUMN handwritten TO accurate"
+            )
         for table, columns in _ADDED.items():
             known = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
             for name, kind in columns.items():
@@ -123,7 +129,7 @@ class Store:
         name: str,
         file: str,
         language: str,
-        handwritten: bool,
+        accurate: bool,
         pages: list[float],
         prepare: bool = False,
         reader: str = "local",
@@ -132,9 +138,9 @@ class Store:
         key = uuid.uuid4().hex
         with self._write() as db:
             db.execute(
-                "INSERT INTO documents (id, name, file, language, handwritten, created,"
+                "INSERT INTO documents (id, name, file, language, accurate, created,"
                 " prepare, reader) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (key, name, file, language, handwritten, time.time(), prepare, reader),
+                (key, name, file, language, accurate, time.time(), prepare, reader),
             )
             db.executemany(
                 "INSERT INTO pages (document_id, number, aspect) VALUES (?, ?, ?)",
@@ -150,7 +156,7 @@ class Store:
         return self._with_pages(self._one("SELECT * FROM documents WHERE id = ?", key))
 
     def _with_pages(self, document: dict) -> dict:
-        document["handwritten"] = bool(document["handwritten"])
+        document["accurate"] = bool(document["accurate"])
         document["prepare"] = bool(document["prepare"])
         document["pages"] = self._all(
             "SELECT number, aspect, angle, status, error, engine, seconds FROM pages"
@@ -180,6 +186,12 @@ class Store:
             db.execute(
                 "UPDATE pages SET angle = ?, aspect = ? WHERE id = ?",
                 (angle, aspect, page_id),
+            )
+
+    def set_doubts(self, line_id: int, doubts: list[float]) -> None:
+        with self._write() as db:
+            db.execute(
+                "UPDATE lines SET doubts = ? WHERE id = ?", (json.dumps(doubts), line_id)
             )
 
     def has_edits(self, page_id: int) -> bool:
@@ -214,7 +226,7 @@ class Store:
         """The page being viewed goes first, then the pages after it."""
         document, number = viewed or ("", 0)
         rows = self._all(
-            "SELECT p.*, d.file, d.language, d.handwritten,"
+            "SELECT p.*, d.file, d.language, d.accurate,"
             " coalesce(p.reader, d.reader) AS helper FROM pages p"
             " JOIN documents d ON d.id = p.document_id WHERE p.status = 'queued'"
             " ORDER BY p.document_id != ?1, p.document_id = ?1 AND p.number < ?2,"
@@ -273,6 +285,7 @@ class Store:
         return row | {
             "polygon": json.loads(row["polygon"]),
             "marks": json.loads(row["marks"] or "null"),
+            "doubts": json.loads(row["doubts"] or "null"),
             "edited": bool(row["edited"]),
         }
 
@@ -317,7 +330,7 @@ class Store:
                     continue
                 db.execute(
                     "INSERT INTO lines (page_id, place, polygon, direction, original,"
-                    " text, confidence, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    " text, confidence, marks, doubts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         page_id,
                         place,
@@ -327,6 +340,7 @@ class Store:
                         line["text"],
                         line["confidence"],
                         json.dumps(line.get("marks")),
+                        json.dumps(line.get("doubts")),
                     ),
                 )
 
@@ -365,22 +379,25 @@ class Store:
                 if narrow:
                     # The box is that of the number. The words belong to the next line.
                     db.execute(
-                        "UPDATE lines SET original = ?1, text = ?1, marks = NULL"
+                        "UPDATE lines SET original = ?1, text = ?1, marks = NULL,"
+                        " doubts = NULL"
                         " WHERE id = ?2",
                         (number, first["id"]),
                     )
                     text = f"{rest} {second['text']}"
                     db.execute(
-                        "UPDATE lines SET original = ?1, text = ?1, marks = NULL"
+                        "UPDATE lines SET original = ?1, text = ?1, marks = NULL,"
+                        " doubts = NULL"
                         " WHERE id = ?2",
                         (text, second["id"]),
                     )
                 else:
                     marks = first["marks"][1:] if first["marks"] else None
+                    doubts = first["doubts"][1:] if first["doubts"] else None
                     db.execute(
-                        "UPDATE lines SET original = ?1, text = ?1, marks = ?2"
-                        " WHERE id = ?3",
-                        (rest, json.dumps(marks), first["id"]),
+                        "UPDATE lines SET original = ?1, text = ?1, marks = ?2,"
+                        " doubts = ?3 WHERE id = ?4",
+                        (rest, json.dumps(marks), json.dumps(doubts), first["id"]),
                     )
                     db.execute(
                         "INSERT INTO lines (page_id, place, polygon, direction,"

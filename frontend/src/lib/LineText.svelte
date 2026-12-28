@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Line } from "./api";
+  import { editor } from "./editor.svelte";
   import { piecesOf } from "./text";
 
   let { line, dropHyphen = false }: { line: Line; dropHyphen?: boolean } = $props();
@@ -15,7 +16,8 @@
 <!-- On one line of code, or the browser would add spaces between words. -->
 <span data-line={line.id} class={{ edited: line.edited }}
   >{#each pieces as piece, index (index)}{#if piece.word < 0}{piece.text}{:else}<span
-        data-word={piece.word}>{piece.text}</span
+        data-word={piece.word}
+        class={{ doubt: editor.marked(line.words[piece.word]?.doubt ?? 0) }}>{piece.text}</span
       >{/if}{/each}</span
 >
 
@@ -25,6 +27,13 @@
     text-decoration-color: var(--edited);
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
+  }
+
+  /* A dotted line as well, so that it does not depend on seeing colours. */
+  .doubt {
+    background: var(--doubt);
+    border-bottom: 2px dotted var(--doubt-line);
+    border-radius: 2px;
   }
 
   span :global(.hit),

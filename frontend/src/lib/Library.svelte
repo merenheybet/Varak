@@ -39,7 +39,7 @@
         <button class="open" onclick={() => editor.open(doc.id)}>
           <strong>{doc.name}</strong>
           <span>
-            {names[doc.language]}{doc.handwritten ? ", handwritten" : ""} ·
+            {names[doc.language]}{doc.accurate ? ", read accurately" : ""} ·
             {doc.pages.length === 1 ? "1 page" : `${doc.pages.length} pages`} ·
             {new Date(doc.created * 1000).toLocaleDateString()}
           </span>

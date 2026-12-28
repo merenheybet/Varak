@@ -8,7 +8,9 @@ from ocrllm.worker import OcrProcess, Task, choose_engine
 
 def test_engine_choice_follows_the_comparison():
     assert choose_engine("ar", False) == "nuqta-placed"
-    assert choose_engine("de", True) == "qwen-placed"
+    assert choose_engine("de", True) == choose_engine("auto", True) == "accurate"
+    assert choose_engine("ar", True) == "nuqta-placed"
+    assert choose_engine("auto", False) == "mixed"
     assert choose_engine("de", False) == "ppocr5"
     assert choose_engine("tr", False) == "ppocr6"
 

@@ -138,8 +138,48 @@
     <button aria-pressed={editor.view === "full"} onclick={() => editor.setView("full")}>
       Full text
     </button>
-    <span>{editor.view === "lines" ? "Click a line to correct it" : "Select text to ask for a change"}</span>
+    <div class="check">
+      <select
+        aria-label="Marked words"
+        title="Marks words that may have been misread"
+        value={editor.marks}
+        onchange={(event) => editor.setMarks(Number(event.currentTarget.value))}
+      >
+        <option value={0}>No marks</option>
+        <option value={1}>Few marks</option>
+        <option value={2}>More marks</option>
+        <option value={3}>Many marks</option>
+      </select>
+      {#if editor.marks}
+        <button
+          class="plain"
+          aria-label="Previous marked word"
+          title="Previous marked word (⇧⌘. or Shift+Ctrl+.)"
+          disabled={!editor.doubts.length}
+          onclick={() => editor.check(true)}>‹</button
+        >
+        <span>{editor.doubts.length} to check</span>
+        <button
+          class="plain"
+          aria-label="Next marked word"
+          title="Next marked word (⌘. or Ctrl+.)"
+          disabled={!editor.doubts.length}
+          onclick={() => editor.check()}>›</button
+        >
+      {/if}
+    </div>
   </div>
+  {#if editor.checking}
+    <div class="word" role="status">
+      <span>Is <bdi>{editor.checking.text}</bdi> right?</span>
+      <button class="main" title="⌘Enter or Ctrl+Enter" onclick={() => editor.confirm()}>
+        Yes, next
+      </button>
+      <button onclick={() => editor.check()}>Skip</button>
+      <small>If not, click it to correct it. Words without a mark can be wrong too.</small>
+      <button class="plain" aria-label="Stop checking" onclick={() => (editor.checking = null)}>✕</button>
+    </div>
+  {/if}
   <div class="frame">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -184,32 +224,65 @@
     border-bottom: 1px solid var(--rule);
   }
 
-  .tools button {
+  .tools > button {
     padding: 2px 14px;
     border-color: var(--green);
     color: var(--green);
   }
 
-  .tools button:first-child {
+  .tools > button:first-child {
     border-radius: 999px 0 0 999px;
   }
 
-  .tools button:nth-child(2) {
+  .tools > button:nth-child(2) {
     border-radius: 0 999px 999px 0;
     border-left: 0;
   }
 
-  .tools button[aria-pressed="true"] {
+  .tools > button[aria-pressed="true"] {
     background: var(--green);
     color: #fff;
   }
 
-  .tools span {
+  .tools .check {
+    display: flex;
+    align-items: center;
+    gap: 2px;
     margin-left: auto;
     color: var(--muted);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+
+  .tools .check select {
+    border: 0;
+    background: none;
+  }
+
+  .tools .check button {
+    border: 0;
+    padding: 0 8px;
+    font-size: 18px;
+    color: var(--text);
+  }
+
+  .word {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--soft);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .word bdi {
+    font-weight: 600;
+  }
+
+  .word small {
+    flex: 1;
+    min-width: 180px;
+    color: var(--muted);
   }
 
   .frame {

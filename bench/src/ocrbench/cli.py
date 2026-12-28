@@ -1,5 +1,5 @@
 """Command line: check, draft, ocr, correct, report, record, history,
-accel, visual, approaches, forget."""
+accel, visual, approaches, certainty, forget."""
 
 import argparse
 import datetime
@@ -16,14 +16,17 @@ from types import SimpleNamespace
 
 import psutil
 
-from ocrbench import accel, approaches, correct, evaluate, history, requests, visual
+from ocrbench import accel, approaches, certainty, correct, evaluate, history, requests, visual
 from ocrllm.ocr import straight
-from ocrllm.ocr.engines import ENGINES, PaddleEngine
+from ocrllm.ocr.engines import ENGINES as SINGLE
+from ocrllm.ocr.engines import PaddleEngine
 from ocrllm.ocr.llama import LlamaServer
 from ocrllm.ocr.models import MODELS
 from ocrbench.pages import load_image, load_manifest
 from ocrbench.runtimes import RUNTIMES
+from ocrbench.whole import WHOLE
 
+ENGINES = SINGLE | WHOLE
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = ROOT / "testdata" / "private" / "manifest.toml"
 RESULTS = ROOT / "bench" / "results"
@@ -562,6 +565,7 @@ def main() -> None:
     several.add_argument("model", choices=["qwen"], default="qwen", nargs="?")
     several.add_argument("--every-line", action="store_true")
     several.add_argument("--only", nargs="+", help="page ids, or how they start")
+    commands.add_parser("certainty")
     record = commands.add_parser("record")
     record.add_argument("version")
     record.add_argument("note")
@@ -603,6 +607,12 @@ def main() -> None:
         run_correct(pages, args.runtime, args.source)
     elif args.command == "visual":
         run_visual(pages, args.model, args.count)
+    elif args.command == "certainty":
+        known = "pages" in names("certainty")
+        done = load("certainty", "pages")["pages"] if known else {}
+        certainty.collect(
+            pages, done, lambda x: save("certainty", "pages", {"pages": x}, True)
+        )
     elif args.command == "approaches":
         if args.only:
             pages = [p for p in pages if p.id.startswith(tuple(args.only))]

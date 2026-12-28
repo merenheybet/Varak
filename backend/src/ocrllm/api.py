@@ -8,6 +8,7 @@ import shutil
 import threading
 from contextlib import asynccontextmanager
 from functools import partial
+from itertools import groupby
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -17,12 +18,13 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ocrllm import schemas
 from ocrllm.assistant import Assistant
+from ocrllm.doubt import current_risks, level, origins
 from ocrllm.models import Models
 from ocrllm.ocr.images import load_page, page_aspects, unlock
 from ocrllm.ocr.scripts import line_script, main_script
 from ocrllm.ocr.straight import turn
 from ocrllm.paragraphs import group, joins_next, keeps_hyphen
-from ocrllm.positions import word_boxes
+from ocrllm.positions import pieces, word_boxes
 from ocrllm.remote import RemoteError, connect
 from ocrllm.search import find_in, replacements
 from ocrllm.settings import Settings
@@ -104,9 +106,20 @@ def _trim(cache: Path, limit: int) -> None:
             file.unlink(missing_ok=True)
 
 
-def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
+def _page_script(language: str, lines: list[dict]) -> str:
+    script = LANGUAGES[language]
     if script == "mixed":
-        script = main_script([line["original"] for line in lines])
+        return main_script([line["original"] for line in lines])
+    return script
+
+
+def _risks(line: dict, script: str) -> list[float]:
+    """How doubtful each word of the line is now, after all corrections."""
+    own = line_script(line["original"], script)
+    return current_risks(line["text"], line["original"], line["doubts"], own)
+
+
+def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
     result = []
     for index, line in enumerate(lines):
         after = (x["text"] for x in lines[index + 1 :] if x["role"] == "text")
@@ -120,6 +133,9 @@ def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
             vertical,
             line["marks"],
         )
+        if line["role"] == "text":
+            for word, risk in zip(words, _risks(line, script), strict=True):
+                word["doubt"] = level(risk)
         joins = joins_next(line["text"], following)
         keeps = joins and keeps_hyphen(line["text"], following, occurs)
         result.append(
@@ -203,7 +219,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     def add_document(
         file: UploadFile,
         language: Annotated[schemas.Language, Form()],
-        handwritten: Annotated[bool, Form()] = False,
+        accurate: Annotated[bool, Form()] = False,
         prepare: Annotated[bool, Form()] = False,
         reader: Annotated[schemas.Helper, Form()] = "local",
         password: Annotated[str, Form()] = "",
@@ -231,7 +247,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
                 raise HTTPException(423, wrong) from problem
             raise HTTPException(422, "This file is damaged") from problem
         key = store.add_document(
-            name, stored.name, language, handwritten, pages, prepare, reader
+            name, stored.name, language, accurate, pages, prepare, reader
         )
         events.send({"type": "document", "document": key})
         queue.wake()
@@ -266,10 +282,10 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
 
     @api.get("/documents/{document}/pages/{number}", response_model=schemas.Page)
     def get_page(document: str, number: int):
-        script = LANGUAGES[store.document(document)["language"]]
         page = store.page(document, number)
-        occurs = partial(store.occurs, document)
-        return _full_page(page, store.lines(page["id"]), script, occurs)
+        lines = store.lines(page["id"])
+        script = _page_script(store.document(document)["language"], lines)
+        return _full_page(page, lines, script, partial(store.occurs, document))
 
     @api.get(
         "/documents/{document}/pages/{number}/image",
@@ -341,6 +357,45 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
             found["document_id"], {line: (edit.expected, text)}, "user", "Edit"
         )
         return get_page(found["document_id"], found["page"])
+
+    @api.get("/documents/{document}/doubts", response_model=list[schemas.Doubt])
+    def doubts(document: str, least: Annotated[int, Query(ge=1, le=3)] = 2):
+        """The words that may have been misread, in reading order."""
+        language = store.document(document)["language"]
+        pages = groupby(store.document_lines(document), key=lambda x: x["page"])
+        found = []
+        for number, page in pages:
+            lines = list(page)
+            script = _page_script(language, lines)
+            for line in lines:
+                risks = line["doubts"]
+                if line["role"] != "text" or not risks or level(max(risks)) < least:
+                    continue
+                words = pieces(line["text"], line_script(line["original"], script))
+                for index, risk in enumerate(_risks(line, script)):
+                    if level(risk) >= least:
+                        text = line["text"][slice(*words[index])]
+                        place = {"page": number, "line": line["id"], "word": index}
+                        found.append(place | {"text": text})
+        return found
+
+    @api.post("/lines/{line}/confirm", response_model=schemas.Page)
+    def confirm(line: int, choice: schemas.Confirm):
+        """Notes that the user has checked this word and found it right."""
+        found = store.line(line)
+        document = found["document_id"]
+        lines = store.lines(found["page_id"])
+        script = _page_script(store.document(document)["language"], lines)
+        own = line_script(found["original"], script)
+        words = [found["text"][a:b] for a, b in pieces(found["text"], own)]
+        if choice.word >= len(words) or words[choice.word] != choice.text:
+            raise Conflict("the text has changed in the meantime")
+        origin = origins(found["text"], found["original"], own)[choice.word]
+        if found["doubts"] and origin is not None and origin < len(found["doubts"]):
+            found["doubts"][origin] = 0.0
+            store.set_doubts(line, found["doubts"])
+        events.send({"type": "doubts", "document": document})
+        return get_page(document, found["page"])
 
     @api.get("/lines/{line}/history", response_model=list[schemas.Version])
     def line_history(line: int):

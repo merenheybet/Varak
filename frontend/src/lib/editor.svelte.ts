@@ -6,6 +6,7 @@ import {
   listen,
   type Anchor,
   type Doc,
+  type Doubt,
   type Helper,
   type Language,
   type Line,
@@ -51,6 +52,12 @@ class Editor {
   view = $state<"lines" | "full">(saved("view", "lines") === "full" ? "full" : "lines");
   panel = $state<"chat" | "find" | null>(null);
   autoApply = $state(saved("auto-apply", "no") === "yes");
+  /** How many doubtful words are marked: 0 none, 1 few, 2 more, 3 many. */
+  marks = $state(Number(saved("marks", "1")) || 0);
+  /** The marked words of the document, in reading order. */
+  doubts = $state.raw<Doubt[]>([]);
+  /** The marked word that is being checked. */
+  checking = $state.raw<Doubt | null>(null);
   /** The answer that is being written right now. */
   writing = $state.raw<{ message: number; text: string } | null>(null);
   /** Who answers in the chat. */
@@ -64,6 +71,9 @@ class Editor {
   /** The page that was last in view, for each document. */
   #places = new Map<string, number>();
   #noticeTimer = 0;
+  #doubtTimer = 0;
+  /** Where in the list the last checked word was. */
+  #at = 0;
 
   start(): () => void {
     void this.refresh(true);
@@ -95,6 +105,73 @@ class Editor {
     save("auto-apply", on ? "yes" : "no");
   }
 
+  setMarks(marks: number): void {
+    this.marks = marks;
+    save("marks", String(marks));
+    this.checking = null;
+    void this.#loadDoubts();
+  }
+
+  /** Whether a word is marked at the chosen setting. */
+  marked(doubt: number): boolean {
+    return this.marks > 0 && doubt >= 4 - this.marks;
+  }
+
+  async #loadDoubts(): Promise<void> {
+    const [id, marks] = [this.id, this.marks];
+    if (!id || !marks) {
+      this.doubts = [];
+      return;
+    }
+    const doubts = await this.try(() => api.doubts(id, 4 - marks));
+    if (doubts && this.id === id && this.marks === marks) this.doubts = doubts;
+  }
+
+  /** While pages are being read, many events come at once. */
+  #doubtsChanged(): void {
+    clearTimeout(this.#doubtTimer);
+    this.#doubtTimer = window.setTimeout(() => void this.#loadDoubts(), 300);
+  }
+
+  /** Goes to the next marked word, or to the one before. */
+  check(back = false): void {
+    if (!this.doubts.length) return;
+    const now = this.checking;
+    const at = now
+      ? this.doubts.findIndex((d) => d.line === now.line && d.word === now.word)
+      : -1;
+    let next: number;
+    if (at >= 0) next = at + (back ? -1 : 1);
+    // The word has been corrected or confirmed, so the next one took its place.
+    else if (now) next = this.#at - (back ? 1 : 0);
+    else {
+      // Start with the page in view.
+      const later = this.doubts.findIndex((d) => d.page >= this.page);
+      next = later < 0 ? 0 : later - (back ? 1 : 0);
+    }
+    this.#at = (next + this.doubts.length) % this.doubts.length;
+    const doubt = this.doubts[this.#at]!;
+    this.checking = doubt;
+    this.look(doubt.page);
+    this.show({ page: doubt.page, line: doubt.line, word: doubt.word }, "both");
+  }
+
+  /** Notes that the word is right, and goes on to the next one. */
+  async confirm(): Promise<void> {
+    const doubt = this.checking;
+    if (!doubt) return;
+    const same = (d: Doubt) => d.line === doubt.line && d.word === doubt.word;
+    const page = await this.try(() => api.confirm(doubt));
+    if (!page) return void this.#loadDoubts();
+    if (this.pages.has(page.number)) this.pages.set(page.number, page);
+    this.doubts = this.doubts.filter((d) => !same(d));
+    if (this.doubts.length) this.check();
+    else {
+      this.checking = null;
+      this.say("No marked words are left");
+    }
+  }
+
   say(text: string): void {
     this.notice = text;
     clearTimeout(this.#noticeTimer);
@@ -124,6 +201,7 @@ class Editor {
     } else if (this.id) {
       this.#reloadPages();
       void this.#loadMessages();
+      void this.#loadDoubts();
     }
   }
 
@@ -178,6 +256,9 @@ class Editor {
     this.hover = null;
     this.target = null;
     this.writing = null;
+    this.doubts = [];
+    this.checking = null;
+    void this.#loadDoubts();
     const page = this.#places.get(id) ?? 1;
     this.look(page, true);
     if (page > 1) this.show({ page, line: -1, word: -1 }, "both");
@@ -239,6 +320,10 @@ class Editor {
         this.writing = { message: event.message, text: event.text };
       return;
     }
+    if (event.type === "doubts") {
+      if (event.document === this.id) this.#doubtsChanged();
+      return;
+    }
     if (event.type === "message") {
       if (event.document === this.id) await this.#loadMessages();
       return;
@@ -260,6 +345,7 @@ class Editor {
         await this.setPrepare(doc.id, false);
         if (doc.id !== this.id) this.say(`${doc.name} is ready`);
       }
+      if (document === this.id && status === "done") this.#doubtsChanged();
       if (document === this.id && status !== "running" && this.pages.has(number))
         await this.load(number, true);
       return;
@@ -268,7 +354,10 @@ class Editor {
     if (!docs) return;
     this.docs = docs;
     for (const id of this.tabs) if (!docs.some((d) => d.id === id)) this.close(id);
-    if (event.document === this.id) this.#reloadPages();
+    if (event.document === this.id) {
+      this.#reloadPages();
+      this.#doubtsChanged();
+    }
   }
 
   async setPrepare(id: string, prepare: boolean): Promise<void> {
@@ -300,6 +389,7 @@ class Editor {
     const page = await this.try(() => api.edit(line.id, text, line.text));
     if (page) this.pages.set(page.number, page);
     else this.#reloadPages();
+    this.#doubtsChanged();
   }
 
   async step(back: boolean): Promise<void> {

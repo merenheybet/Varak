@@ -20,13 +20,17 @@ LANGUAGES = {
 }
 
 
-def choose_engine(language: str, handwritten: bool) -> str:
+# Engines that need so much memory that no other large model fits beside them.
+LARGE = {"accurate"}
+
+
+def choose_engine(language: str, accurate: bool) -> str:
     """The best engine for each kind of page, from the recorded comparison."""
     script = LANGUAGES[language]
     if script == "arabic":
         return "nuqta-placed"
-    if handwritten and script in ("latin", "mixed"):
-        return "qwen-placed"
+    if accurate:
+        return "accurate"
     if script == "mixed":
         return "mixed"
     return "ppocr6" if language in ("tr", "ja") else "ppocr5"
@@ -54,11 +58,13 @@ def _direction(polygon: list, script: str, aspect: float) -> str:
 
 def _build(task: Task):
     from ocrllm.ocr.engines import ENGINES, PaddleEngine, PlacedEngine
-    from ocrllm.ocr.mixed import MixedEngine
+    from ocrllm.ocr.mixed import AccurateEngine, MixedEngine
     from ocrllm.remote import RemoteReader
 
     if not task.remote and task.engine == "mixed":
         return MixedEngine()
+    if not task.remote and task.engine == "accurate":
+        return AccurateEngine()
     if not task.remote:
         return ENGINES[task.engine]()
     better = LANGUAGES[task.language] in ("latin", "japanese", "mixed")
@@ -66,6 +72,7 @@ def _build(task: Task):
 
 
 def _serve(pipe) -> None:
+    from ocrllm.doubt import page_risks
     from ocrllm.ocr.engines import PaddleEngine
     from ocrllm.ocr.images import load_page
     from ocrllm.ocr.ink import ink_of, letter_scale, word_marks
@@ -97,8 +104,9 @@ def _serve(pipe) -> None:
                 ink, scale = ink_of(image), letter_scale(found, aspect)
                 if script == "mixed":
                     script = main_script([line.text for line in found])
+                risks = page_risks(found, script)
                 lines = []
-                for line in found:
+                for line, doubts in zip(found, risks, strict=True):
                     own = line_script(line.text, script)
                     direction = _direction(line.polygon, own, aspect)
                     vertical = direction == "vertical"
@@ -112,6 +120,7 @@ def _serve(pipe) -> None:
                             "confidence": line.confidence,
                             "direction": direction,
                             "marks": marks,
+                            "doubts": doubts,
                         }
                     )
                 pipe.send(("page", {"lines": lines, "angle": angle, "aspect": aspect}))
@@ -140,7 +149,7 @@ class OcrProcess:
 
     def close_large(self) -> None:
         """Ends the process if it holds a large model."""
-        if self._engine == "qwen-placed":
+        if self._engine in LARGE:
             self.close()
 
     def read(self, task: Task) -> dict:
@@ -259,9 +268,11 @@ class Queue:
                 | more
             )
 
-        engine = choose_engine(page["language"], bool(page["handwritten"]))
-        if page["helper"] != "local":
-            engine = page["helper"]
+        # A single page can be read in another way than its document.
+        way = page["helper"]
+        accurate = way == "accurate" or (way != "fast" and bool(page["accurate"]))
+        outside = way in ("server", "cloud")
+        engine = way if outside else choose_engine(page["language"], accurate)
         self._store.set_status(page["id"], "running", engine=engine)
         report("running")
         start = time.perf_counter()
@@ -272,7 +283,7 @@ class Queue:
                 page["number"],
                 page["language"],
                 engine,
-                self._remote(engine) if page["helper"] != "local" else None,
+                self._remote(engine) if outside else None,
                 # Lines the user has corrected must stay where they are.
                 page["angle"] if self._store.has_edits(page["id"]) else None,
             )

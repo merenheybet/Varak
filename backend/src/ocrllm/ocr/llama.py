@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import math
 import socket
 import subprocess
 import tempfile
@@ -44,6 +45,30 @@ def chat_payload(
             "json_schema": {"name": "result", "strict": True, "schema": schema},
         }
     return payload
+
+
+def spread(text: str, pieces: list[dict]) -> list[float]:
+    """Gives each character of text the likelihood of its piece.
+
+    Pieces can hold parts of a character, so they are matched by their bytes. Without
+    a clean match everything counts as certain, rather than marking wrong places.
+    """
+    raw, each = b"", []
+    for piece in pieces:
+        data = piece.get("bytes")
+        data = piece["token"].encode() if data is None else bytes(data)
+        raw += data
+        each += [math.exp(piece["logprob"])] * len(data)
+    whole = text.encode()
+    start = raw.find(whole)
+    if start < 0:
+        return [1.0] * len(text)
+    result = []
+    for char in text:
+        end = start + len(char.encode())
+        result.append(min(each[start:end]))
+        start = end
+    return result
 
 
 def read_stream(lines: Iterable[str]) -> Iterator[str]:
@@ -99,14 +124,26 @@ class LlamaServer:
     def ask(
         self, prompt: str, image: Image.Image | None = None, schema: dict | None = None
     ) -> str:
-        response = self._client.post(
-            "/v1/chat/completions", json=chat_payload(prompt, image, schema)
-        )
+        return self._choice(chat_payload(prompt, image, schema))["message"]["content"]
+
+    def ask_with_certainty(
+        self, prompt: str, image: Image.Image | None = None
+    ) -> tuple[str, list[float]]:
+        """The answer, and for each of its characters how likely the model found it.
+
+        A character gets the likelihood of the piece of text that it came in.
+        """
+        choice = self._choice(chat_payload(prompt, image) | {"logprobs": True})
+        text = choice["message"]["content"]
+        return text, spread(text, (choice.get("logprobs") or {}).get("content") or [])
+
+    def _choice(self, payload: dict) -> dict:
+        response = self._client.post("/v1/chat/completions", json=payload)
         response.raise_for_status()
         choice = response.json()["choices"][0]
         if choice["finish_reason"] == "length":
             raise RuntimeError("answer was cut off, often a sign of endless repetition")
-        return choice["message"]["content"]
+        return choice
 
     def write(self, prompt: str) -> Iterator[str]:
         """Answers in plain text, piece by piece."""

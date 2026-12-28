@@ -17,7 +17,7 @@
   let dialog: HTMLDialogElement;
   let files = $state<FileList>();
   let language = $state<Language>("auto");
-  let handwritten = $state(false);
+  let accurate = $state(false);
   let prepare = $state(false);
   let reader = $state<Helper>("local");
   let busy = $state(false);
@@ -25,7 +25,6 @@
   let locked = $state(false);
   let password = $state("");
   const chosen = $derived(files?.[0] ?? file);
-  const latin = $derived(["auto", "en", "de", "tr"].includes(language));
 
   onMount(() => dialog.showModal());
 
@@ -34,7 +33,7 @@
     busy = true;
     const result = await editor.add(chosen, {
       language,
-      handwritten: latin && handwritten,
+      accurate,
       prepare,
       reader,
       password,
@@ -77,10 +76,18 @@
         {#each languages as [code, name] (code)}<option value={code}>{name}</option>{/each}
       </select>
     </label>
-    <label>
-      <input type="checkbox" bind:checked={handwritten} disabled={!latin} />
-      Handwritten{latin ? " (slower, uses a larger model)" : " (Latin script only for now)"}
-    </label>
+    <fieldset disabled={reader !== "local"}>
+      <legend>Quality</legend>
+      <label>
+        <input type="radio" bind:group={accurate} value={false} />
+        Fast: a few seconds per page. For clear modern print
+      </label>
+      <label>
+        <input type="radio" bind:group={accurate} value={true} />
+        Accurate: up to a minute or more per page. For handwriting and old or difficult print
+      </label>
+      {#if language === "ar"}<p>Arabic is read the same way in both.</p>{/if}
+    </fieldset>
     <fieldset>
       <legend>Reading</legend>
       <label>

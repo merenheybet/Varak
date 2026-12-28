@@ -13,6 +13,8 @@ export type Place = Schemas["Place"];
 export type ServerEvent = Schemas["Event"];
 export type Language = Doc["language"];
 export type Helper = Doc["reader"];
+export type Doubt = Schemas["Doubt"];
+export type Way = NonNullable<Schemas["ReadAgain"]["reader"]>;
 export type Settings = Schemas["Settings"];
 
 export class ApiError extends Error {
@@ -57,7 +59,7 @@ export const api = {
     file: File,
     choice: {
       language: Language;
-      handwritten: boolean;
+      accurate: boolean;
       prepare: boolean;
       reader: Helper;
       password: string;
@@ -79,7 +81,7 @@ export const api = {
     (
       await call("GET", `/documents/${id}/pages/${number}/image?width=${width}&turned=${angle}`)
     ).blob(),
-  readAgain: (id: string, number: number, reader: Helper | null = null) =>
+  readAgain: (id: string, number: number, reader: Way | null = null) =>
     call("POST", `/documents/${id}/pages/${number}/ocr`, { reader }),
   viewed: (document: string, number: number) =>
     call("PUT", "/viewed", { document, number }),
@@ -95,6 +97,10 @@ export const api = {
       places,
       later,
     }),
+  doubts: (id: string, least: number) =>
+    json<Doubt[]>("GET", `/documents/${id}/doubts?least=${least}`),
+  confirm: (doubt: Doubt) =>
+    json<Page>("POST", `/lines/${doubt.line}/confirm`, { word: doubt.word, text: doubt.text }),
   undo: (id: string) => json<Schemas["Step"]>("POST", `/documents/${id}/undo`),
   redo: (id: string) => json<Schemas["Step"]>("POST", `/documents/${id}/redo`),
   messages: (id: string) => json<Message[]>("GET", `/documents/${id}/messages`),

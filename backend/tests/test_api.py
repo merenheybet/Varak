@@ -14,6 +14,7 @@ HEADERS = {"Authorization": "Bearer secret"}
 
 
 BROKEN = {2}
+DOUBTS = ([0.5, 0.0, 0.25], [0.0, 0.15, 0.0])
 
 
 def fake_read(task):
@@ -21,8 +22,8 @@ def fake_read(task):
         raise RuntimeError("cannot read this page")
     texts = ["Callough and Callough", "in Calloughs para-"]
     lines = [
-        {"text": t, "polygon": p, "confidence": 0.9, "direction": "ltr"}
-        for t, p in zip(texts, (BOX, LOW), strict=True)
+        {"text": t, "polygon": p, "confidence": 0.9, "direction": "ltr", "doubts": d}
+        for t, p, d in zip(texts, (BOX, LOW), DOUBTS, strict=True)
     ]
     return {"lines": lines, "angle": task.angle or 0.0, "aspect": 0.7}
 
@@ -428,3 +429,22 @@ def test_protected_pdf_opens_with_its_password(client, tmp_path):
 def test_page_takes_the_shape_it_was_read_in(client, document):
     page = client.get(f"{document}/pages/1").json()
     assert (page["angle"], page["aspect"]) == (0, 0.7)
+
+
+def test_doubtful_words_can_be_confirmed(client, document):
+    def found(least=2):
+        answer = client.get(f"{document}/doubts", params={"least": least}).json()
+        return [(x["word"], x["text"]) for x in answer]
+
+    page = client.get(f"{document}/pages/1").json()
+    line = page["lines"][0]
+    assert [word["doubt"] for word in line["words"]] == [3, 0, 2]
+    assert found(3) == [(0, "Callough")]
+    assert found(2) == [(0, "Callough"), (2, "Callough")]
+    assert len(found(1)) == 3
+
+    url = f"/api/v1/lines/{line['id']}/confirm"
+    assert client.post(url, json={"word": 0, "text": "Other"}).status_code == 409
+    after = client.post(url, json={"word": 0, "text": "Callough"}).json()
+    assert [word["doubt"] for word in after["lines"][0]["words"]] == [0, 0, 2]
+    assert found(2) == [(2, "Callough")]

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { api, type Doc, type Helper, type Line } from "./api";
+  import { api, type Doc, type Line, type Way } from "./api";
   import { editor } from "./editor.svelte";
   import LineText from "./LineText.svelte";
   import { near } from "./near";
@@ -126,13 +126,14 @@
         title="Lines you have corrected stay as they are"
         value=""
         onchange={(event) => {
-          const helper = event.currentTarget.value as Helper;
+          const helper = event.currentTarget.value as Way;
           event.currentTarget.value = "";
           void editor.try(() => api.readAgain(doc, info.number, helper));
         }}
       >
         <option value="" disabled>Read again…</option>
-        <option value="local">on this computer</option>
+        <option value="fast">fast, on this computer</option>
+        <option value="accurate">accurately, on this computer</option>
         {#each ["server", "cloud"] as const as helper (helper)}
           {#if editor.has(helper)}
             <option value={helper}>send this page to {editor.nameOf(helper)}</option>

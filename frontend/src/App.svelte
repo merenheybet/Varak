@@ -49,6 +49,12 @@
     } else if (pressed === "f") {
       event.preventDefault();
       editor.panel = "find";
+    } else if (event.code === "Period") {
+      event.preventDefault();
+      editor.check(event.shiftKey);
+    } else if (pressed === "enter" && editor.checking && !typing) {
+      event.preventDefault();
+      void editor.confirm();
     } else if (pressed === "z" && !typing) {
       event.preventDefault();
       void editor.step(!event.shiftKey);

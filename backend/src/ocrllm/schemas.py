@@ -24,7 +24,7 @@ class Document(BaseModel):
     id: str
     name: str
     language: Language
-    handwritten: bool
+    accurate: bool = Field(description="Read by the larger, slower model")
     prepare: bool = Field(description="Show progress until every page is read")
     reader: Helper = Field(description="Who reads the pages")
     created: float
@@ -37,6 +37,26 @@ class Word(BaseModel):
     start: int
     end: int
     polygon: list[Point] = Field(description="Corners as fractions of the page")
+    doubt: int = Field(
+        default=0,
+        ge=0,
+        le=3,
+        description="How likely a misreading is: 0 not marked, 3 most likely",
+    )
+
+
+class Doubt(BaseModel):
+    """A word that may have been misread."""
+
+    page: int
+    line: int
+    word: int = Field(description="Position in the line's words")
+    text: str
+
+
+class Confirm(BaseModel):
+    word: int = Field(ge=0, description="Position in the line's words")
+    text: str = Field(description="The word, to notice conflicts")
 
 
 class Line(BaseModel):
@@ -176,7 +196,9 @@ class DocumentChange(BaseModel):
 
 
 class ReadAgain(BaseModel):
-    reader: Helper | None = None
+    reader: Literal["fast", "accurate", "server", "cloud"] | None = Field(
+        default=None, description="Who reads this page. None: as the whole document"
+    )
 
 
 class AssistantState(BaseModel):
@@ -222,7 +244,7 @@ class Viewed(BaseModel):
 class Event(BaseModel):
     """One message on the event stream."""
 
-    type: Literal["page", "document", "queue", "message", "writing"]
+    type: Literal["page", "document", "queue", "message", "writing", "doubts"]
     document: str | None = None
     number: int | None = None
     status: Status | None = None

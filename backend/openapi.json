@@ -555,6 +555,112 @@
     }
    }
   },
+  "/api/v1/documents/{document}/doubts": {
+   "get": {
+    "summary": "Doubts",
+    "description": "The words that may have been misread, in reading order.",
+    "operationId": "doubts_api_v1_documents__document__doubts_get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "least",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 3,
+       "minimum": 1,
+       "default": 2,
+       "title": "Least"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Doubt"
+         },
+         "title": "Response Doubts Api V1 Documents  Document  Doubts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/lines/{line}/confirm": {
+   "post": {
+    "summary": "Confirm",
+    "description": "Notes that the user has checked this word and found it right.",
+    "operationId": "confirm_api_v1_lines__line__confirm_post",
+    "parameters": [
+     {
+      "name": "line",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Line"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Confirm"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/lines/{line}/history": {
    "get": {
     "summary": "Line History",
@@ -1278,9 +1384,9 @@
       ],
       "title": "Language"
      },
-     "handwritten": {
+     "accurate": {
       "type": "boolean",
-      "title": "Handwritten",
+      "title": "Accurate",
       "default": false
      },
      "prepare": {
@@ -1359,6 +1465,27 @@
     ],
     "title": "Chosen"
    },
+   "Confirm": {
+    "properties": {
+     "word": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Word",
+      "description": "Position in the line's words"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "The word, to notice conflicts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "word",
+     "text"
+    ],
+    "title": "Confirm"
+   },
    "Document": {
     "properties": {
      "id": {
@@ -1382,9 +1509,10 @@
       ],
       "title": "Language"
      },
-     "handwritten": {
+     "accurate": {
       "type": "boolean",
-      "title": "Handwritten"
+      "title": "Accurate",
+      "description": "Read by the larger, slower model"
      },
      "prepare": {
       "type": "boolean",
@@ -1418,7 +1546,7 @@
      "id",
      "name",
      "language",
-     "handwritten",
+     "accurate",
      "prepare",
      "reader",
      "created",
@@ -1439,6 +1567,36 @@
     ],
     "title": "DocumentChange"
    },
+   "Doubt": {
+    "properties": {
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "line": {
+      "type": "integer",
+      "title": "Line"
+     },
+     "word": {
+      "type": "integer",
+      "title": "Word",
+      "description": "Position in the line's words"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "page",
+     "line",
+     "word",
+     "text"
+    ],
+    "title": "Doubt",
+    "description": "A word that may have been misread."
+   },
    "Event": {
     "properties": {
      "type": {
@@ -1448,7 +1606,8 @@
        "document",
        "queue",
        "message",
-       "writing"
+       "writing",
+       "doubts"
       ],
       "title": "Type"
      },
@@ -2138,7 +2297,8 @@
        {
         "type": "string",
         "enum": [
-         "local",
+         "fast",
+         "accurate",
          "server",
          "cloud"
         ]
@@ -2147,7 +2307,8 @@
         "type": "null"
        }
       ],
-      "title": "Reader"
+      "title": "Reader",
+      "description": "Who reads this page. None: as the whole document"
      }
     },
     "type": "object",
@@ -2476,6 +2637,14 @@
       "type": "array",
       "title": "Polygon",
       "description": "Corners as fractions of the page"
+     },
+     "doubt": {
+      "type": "integer",
+      "maximum": 3.0,
+      "minimum": 0.0,
+      "title": "Doubt",
+      "description": "How likely a misreading is: 0 not marked, 3 most likely",
+      "default": 0
      }
     },
     "type": "object",

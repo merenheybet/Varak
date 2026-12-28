@@ -1,4 +1,7 @@
-from ocrllm.ocr.mixed import MixedEngine
+import numpy as np
+
+from ocrllm.ocr.engines import Reading
+from ocrllm.ocr.mixed import choose
 from ocrllm.ocr.scripts import line_script, main_script, script_of
 
 
@@ -9,14 +12,11 @@ class Sure:
         self.answers = answers
 
     def recognise(self, pieces, script):
-        return [self.answers[script][int(p[0, 0])] for p in pieces]
+        return [Reading(*self.answers[script][int(p[0, 0])]) for p in pieces]
 
 
 def test_each_line_is_read_by_the_model_of_its_alphabet():
-    import numpy as np
-
-    engine = MixedEngine(arabic=None)
-    engine._small = Sure(
+    engine = Sure(
         {
             "latin": [("Invoice", 0.99), ("aniogeia", 0.7), ("älailaig", 0.7)],
             "greek": [("Invoice", 0.99), ("αλήθεια", 0.98), ("1", 0.99)],
@@ -25,7 +25,7 @@ def test_each_line_is_read_by_the_model_of_its_alphabet():
         }
     )
     pieces = [np.full((10, 100), i) for i in range(3)]
-    assert [name for name, _, _ in engine._choose(pieces)] == ["latin", "greek", "arabic"]
+    assert [guess.script for guess in choose(engine, pieces)] == ["latin", "greek", "arabic"]
 
 
 def test_alphabets():
