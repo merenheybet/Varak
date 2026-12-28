@@ -10,7 +10,7 @@ from ocrllm.doubt import (
     page_risks,
     risk_of_two,
 )
-from ocrllm.ocr.engines import Line, share_certainty
+from ocrllm.ocr.engines import Line, place, share_certainty
 
 
 def test_words_that_were_read_differently():
@@ -69,3 +69,19 @@ def test_certainty_follows_letters_to_their_lines():
 @pytest.mark.parametrize(("risk", "expected"), [(0.05, 0), (0.1, 1), (0.3, 2), (1, 3)])
 def test_levels(risk, expected):
     assert level(risk) == expected
+
+
+def test_a_line_that_the_model_skipped_is_kept_and_marked():
+    def box(top):
+        return [[0.1, top], [0.9, top], [0.9, top + 0.05], [0.1, top + 0.05]]
+
+    rows = ["the first line of the page", "then a second one", "and at last the third"]
+    found = [Line(x, box(0.1 + i * 0.1), 0.95) for i, x in enumerate(rows)]
+    text = f"{rows[0]}\n{rows[2]}"
+    lines = place(found, text, "latin", 0.7)
+    letters = [1.0] * len("".join(text.split()))
+    lines = share_certainty(lines, letters)
+    assert [line.text for line in lines] == rows
+    risks = page_risks(lines, "latin")
+    assert min(level(x) for x in risks[1]) == 3
+    assert max(level(x) for x in risks[0] + risks[2]) == 0

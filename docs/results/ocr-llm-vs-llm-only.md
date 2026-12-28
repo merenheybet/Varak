@@ -62,7 +62,7 @@ small specialised LLM (1.8 % in an earlier run on the same pages), and handwriti
 Qwen, both in one pass with positions from PP-OCR. Two changes follow from the results:
 
 1. Greek, Japanese and old German print would gain from a single pass too, for about 35
-   to 65 seconds per page instead of 2 to 5. Not changed yet.
+   to 65 seconds per page instead of 2 to 5. Since version 0.8, "Accurate" does this.
 2. The LLM should not correct text by itself without seeing the scan. The app does not
    do this.
 

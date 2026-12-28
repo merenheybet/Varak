@@ -4,6 +4,7 @@ import statistics
 from dataclasses import dataclass, replace
 
 import numpy as np
+from rapidfuzz import fuzz
 from rapidfuzz.distance import Levenshtein
 from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
@@ -212,6 +213,17 @@ def _move_numbers(parts: list[str]) -> list[str]:
     return result
 
 
+def was_skipped(line: Line, text: str, script: str) -> bool:
+    """Whether PP-OCR clearly read a line that the page's text does not have.
+
+    Vision models sometimes leave out a line or a column without any sign of it.
+    text must be normalised.
+    """
+    own = normalize(line.text, script)
+    clear = len(own) >= 5 and (line.confidence or 0) >= 0.8
+    return clear and fuzz.partial_ratio(own, text) < 70
+
+
 def place(
     found: list[Line],
     text: str,
@@ -224,6 +236,7 @@ def place(
     parts, loose = align(found, text, script, aspect, free)
     parts = _move_numbers(parts)
     waiting = dict(loose)
+    whole = normalize(text, script)
     result = []
     for index in range(len(found) + 1):
         if index in waiting:
@@ -236,6 +249,12 @@ def place(
             result.append(
                 Line(part, line.polygon, agreement, line.section, other=line.text)
             )
+        elif index < len(found) and was_skipped(found[index], whole, script):
+            # Better a line from the weaker reader than none. No certainty at all
+            # makes sure that it is marked.
+            line = found[index]
+            nothing = (0.0,) * len("".join(line.text.split()))
+            result.append(replace(line, confidence=0.0, certain=nothing, other=line.text))
     return result
 
 
@@ -244,11 +263,18 @@ def share_certainty(lines: list[Line], certain: list[float]) -> list[Line]:
 
     Placing keeps all letters in their order, so they can simply be counted.
     """
-    counts = [len("".join(line.text.split())) for line in lines]
+    # Lines that the reader skipped already have their own.
+    counts = [
+        0 if line.certain is not None else len("".join(line.text.split()))
+        for line in lines
+    ]
     if sum(counts) != len(certain):
         return lines
     result, start = [], 0
     for line, count in zip(lines, counts, strict=True):
+        if line.certain is not None:
+            result.append(line)
+            continue
         own = tuple(certain[start : start + count])
         result.append(replace(line, certain=own))
         start += count
