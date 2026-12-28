@@ -11,8 +11,8 @@ from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 from rapidocr.ch_ppocr_rec.typings import TextRecInput
 
 from ocrllm.ocr.align import align
+from ocrllm.ocr.blocks import in_order
 from ocrllm.ocr.ink import ink_box, ink_of
-from ocrllm.ocr.layout import reading_order
 from ocrllm.ocr.llama import LlamaServer
 from ocrllm.ocr.scripts import MIXED, main_script
 from ocrllm.ocr.text import normalize
@@ -115,7 +115,7 @@ class PaddleEngine:
             Line(x.text, polygon, x.confidence, certain=x.certain)
             for polygon, x in zip(polygons, self.recognise(pieces, script), strict=True)
         ]
-        return reading_order(lines, image.width / image.height, script)
+        return in_order(image, lines, script)
 
     def close(self) -> None:
         self._loaded.clear()

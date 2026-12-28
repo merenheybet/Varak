@@ -5,7 +5,7 @@
   import { editor } from "./editor.svelte";
   import { pageInView } from "./near";
   import TextPage from "./TextPage.svelte";
-  import { toPoints } from "./text";
+  import { cut, toPoints } from "./text";
 
   let area: HTMLElement;
   let forced = $state<number | null>(null);
@@ -119,7 +119,8 @@
     const found = raw.trim();
     if (!found) return;
     const units = before.toString().length + raw.length - raw.trimStart().length;
-    const start = toPoints(line.text, units);
+    // A table cell shows only a part of its line.
+    const start = Number(holder.dataset.start) + toPoints(cut(line.text, Number(holder.dataset.start), Infinity), units);
     const box = range.getBoundingClientRect();
     const view = area.getBoundingClientRect();
     comment = {

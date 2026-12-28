@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { api, type Doc, type Line, type Way } from "./api";
+  import { api, type Doc, type Kind, type Line, type Section, type Way } from "./api";
   import { editor } from "./editor.svelte";
   import LineText from "./LineText.svelte";
   import { near } from "./near";
@@ -84,6 +84,55 @@
     } else if (event.key === "Escape") {
       editing = null;
     }
+  }
+
+  const kinds: [Kind, string][] = [
+    ["title", "Title"],
+    ["heading", "Heading"],
+    ["text", "Text"],
+    ["table", "Table"],
+    ["caption", "Caption"],
+    ["footnote", "Footnote"],
+    ["aside", "Note in the margin"],
+    ["figure", "Text in a picture"],
+    ["header", "Page header"],
+    ["footer", "Page footer"],
+    ["number", "Page number"],
+  ];
+
+  type Cell = NonNullable<Section["table"]>["rows"][number][number];
+
+  /** The cells of a row, with empty ones where the table has none. */
+  function filled(row: Cell[], columns: number): Cell[] {
+    const result: Cell[] = [];
+    let column = 0;
+    const fill = (until: number) => {
+      for (; column < until; column++) result.push({ column, span: 1, parts: [] });
+    };
+    row.forEach((cell, index) => {
+      fill(cell.column);
+      const span = Math.min(cell.span, (row[index + 1]?.column ?? columns) - cell.column);
+      result.push({ ...cell, span });
+      column = cell.column + span;
+    });
+    fill(columns);
+    return result;
+  }
+
+  /** Shows the clicked word on the scan. */
+  function find(event: MouseEvent) {
+    const at = event.target as HTMLElement;
+    const line = at.closest<HTMLElement>("[data-line]");
+    const word = at.closest<HTMLElement>("[data-word]");
+    if (line && getSelection()?.isCollapsed !== false)
+      editor.show(
+        {
+          page: info.number,
+          line: Number(line.dataset.line),
+          word: Number(word?.dataset.word ?? -1),
+        },
+        "scan",
+      );
   }
 
   const waiting: Record<string, string> = {
@@ -189,40 +238,70 @@
       </div>
     {/each}
   {:else if page}
-    {#each page.paragraphs as ids (ids[0])}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <p
-        dir={byId.get(ids[0]!)?.direction === "rtl" ? "rtl" : "ltr"}
-        onclick={(event) => {
-          const at = event.target as HTMLElement;
-          const line = at.closest<HTMLElement>("[data-line]");
-          const word = at.closest<HTMLElement>("[data-word]");
-          if (line && getSelection()?.isCollapsed !== false)
-            editor.show(
-              {
-                page: info.number,
-                line: Number(line.dataset.line),
-                word: Number(word?.dataset.word ?? -1),
-              },
-              "scan",
-            );
-        }}
-      >
-        {#each ids as id, index (id)}
-          {@const line = byId.get(id)}
-          {#if line}
-            {@const joins = line.joins_next && index < ids.length - 1}
-            <LineText {line} dropHyphen={joins && !line.keeps_hyphen} />{joins ||
-            index === ids.length - 1 ||
-            /[\u3040-\u30ff\u3400-\u9fff。、」]$/.test(line.text)
-              ? ""
-              : " "}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="reading" onclick={find}>
+      {#each page.sections as section, place (`${place} ${section.block}`)}
+        <section class="is-{section.kind}">
+          {#if section.block !== null}
+            <select
+              aria-label="What this section is"
+              title="What this section is"
+              value={section.kind}
+              onclick={(event) => event.stopPropagation()}
+              onchange={(event) =>
+                editor.setKind(info.number, section.block!, event.currentTarget.value as Kind)}
+            >
+              {#each kinds as [kind, name] (kind)}<option value={kind}>{name}</option>{/each}
+            </select>
           {/if}
-        {/each}
-      </p>
-    {/each}
+          {#if section.table}
+            {@render grid(section.table)}
+          {/if}
+          {#each section.paragraphs as ids (ids[0])}
+            <svelte:element
+              this={section.kind === "title" || section.kind === "heading" ? "h3" : "p"}
+              dir={byId.get(ids[0]!)?.direction === "rtl" ? "rtl" : "ltr"}
+            >
+              {#each ids as id, index (id)}
+                {@const line = byId.get(id)}
+                {#if line}
+                  {@const joins = line.joins_next && index < ids.length - 1}
+                  <LineText {line} dropHyphen={joins && !line.keeps_hyphen} />{joins ||
+                  index === ids.length - 1 ||
+                  /[\u3040-\u30ff\u3400-\u9fff。、」]$/.test(line.text)
+                    ? ""
+                    : " "}
+                {/if}
+              {/each}
+            </svelte:element>
+          {/each}
+        </section>
+      {/each}
+    </div>
   {/if}
 </div>
+
+{#snippet grid(table: NonNullable<Section["table"]>)}
+  {@const first = byId.get(table.rows[0]?.[0]?.parts[0]?.line ?? -1)}
+  <div class="wide">
+    <table dir={first?.direction === "rtl" ? "rtl" : "ltr"}>
+      <tbody>
+        {#each table.rows as row, index (index)}
+          <tr class={{ head: index < table.heads }}>
+            {#each filled(row, table.columns) as cell (cell.column)}
+              <td colspan={cell.span}>
+                {#each cell.parts as part (`${part.line} ${part.start}`)}
+                  {@const line = byId.get(part.line)}
+                  {#if line}<LineText {line} start={part.start} end={part.end} />{" "}{/if}
+                {/each}
+              </td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/snippet}
 
 <style>
   .page {
@@ -325,10 +404,88 @@
     border-radius: 3px;
   }
 
-  p:not(.status) {
-    margin: 0 auto 14px;
+  .reading section {
+    position: relative;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  /* Tables need all the room there is. */
+  .reading .is-table {
+    max-width: none;
+  }
+
+  .reading section:hover {
+    background: linear-gradient(var(--rule), var(--rule)) 16px 0 / 2px 100% no-repeat;
+  }
+
+  /* Only there when it is needed. */
+  .reading select {
+    position: absolute;
+    top: -2px;
+    right: 8px;
+    max-width: 130px;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--paper);
+    color: var(--muted);
+    font-size: 11px;
+    opacity: 0;
+  }
+
+  .reading section:hover > select,
+  .reading select:focus-visible {
+    opacity: 1;
+  }
+
+  .reading h3 {
+    margin: 0 0 10px;
     padding: 0 32px;
-    max-width: 78ch;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  .reading .is-title h3 {
+    font-size: 21px;
+  }
+
+  .reading :is(.is-header, .is-footer, .is-number, .is-aside) p,
+  .reading :is(.is-footnote, .is-caption, .is-figure) p {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .reading .is-caption p {
+    font-style: italic;
+  }
+
+  .wide {
+    margin: 0 32px 14px;
+    overflow-x: auto;
+  }
+
+  table {
+    border-collapse: collapse;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  td {
+    padding: 2px 8px;
+    border: 1px solid var(--rule);
+    vertical-align: top;
+    white-space: nowrap;
+  }
+
+  .head td {
+    background: var(--soft);
+    font-weight: 600;
+    white-space: normal;
+  }
+
+  p:not(.status) {
+    margin: 0 0 14px;
+    padding: 0 32px;
     font-size: 17px;
     line-height: 1.7;
     overflow-wrap: anywhere;

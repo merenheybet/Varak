@@ -326,7 +326,7 @@
   "/api/v1/documents/{document}/export": {
    "get": {
     "summary": "Export Document",
-    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines. Both do not concern PDFs.",
+    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines, and edges the headers and\nfooters of the pages. These do not concern PDFs.",
     "operationId": "export_document_api_v1_documents__document__export_get",
     "parameters": [
      {
@@ -400,6 +400,16 @@
        "default": false,
        "title": "By Line"
       }
+     },
+     {
+      "name": "edges",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Edges"
+      }
      }
     ],
     "responses": {
@@ -407,6 +417,74 @@
       "description": "Successful Response",
       "content": {
        "application/octet-stream": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/pages/{number}/sections/{block}": {
+   "patch": {
+    "summary": "Change Section",
+    "description": "Corrects what a section is, such as a heading that was taken for text.",
+    "operationId": "change_section_api_v1_documents__document__pages__number__sections__block__patch",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Number"
+      }
+     },
+     {
+      "name": "block",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Block"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SectionChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page"
+        }
+       }
       }
      },
      "422": {
@@ -2174,16 +2252,13 @@
       "type": "array",
       "title": "Lines"
      },
-     "paragraphs": {
+     "sections": {
       "items": {
-       "items": {
-        "type": "integer"
-       },
-       "type": "array"
+       "$ref": "#/components/schemas/Section"
       },
       "type": "array",
-      "title": "Paragraphs",
-      "description": "Line ids, in reading order"
+      "title": "Sections",
+      "description": "In reading order"
      }
     },
     "type": "object",
@@ -2196,7 +2271,7 @@
      "engine",
      "seconds",
      "lines",
-     "paragraphs"
+     "sections"
     ],
     "title": "Page"
    },
@@ -2272,6 +2347,30 @@
      "seconds"
     ],
     "title": "PageInfo"
+   },
+   "Part": {
+    "properties": {
+     "line": {
+      "type": "integer",
+      "title": "Line"
+     },
+     "start": {
+      "type": "integer",
+      "title": "Start"
+     },
+     "end": {
+      "type": "integer",
+      "title": "End"
+     }
+    },
+    "type": "object",
+    "required": [
+     "line",
+     "start",
+     "end"
+    ],
+    "title": "Part",
+    "description": "A piece of a line's text, counted in code points."
    },
    "Place": {
     "properties": {
@@ -2489,6 +2588,94 @@
     ],
     "title": "Search"
    },
+   "Section": {
+    "properties": {
+     "block": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Block",
+      "description": "Tells the sections of a page apart"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "title",
+       "heading",
+       "text",
+       "caption",
+       "footnote",
+       "aside",
+       "header",
+       "footer",
+       "number",
+       "figure",
+       "table"
+      ],
+      "title": "Kind"
+     },
+     "paragraphs": {
+      "items": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "type": "array",
+      "title": "Paragraphs",
+      "description": "Line ids, in reading order"
+     },
+     "table": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Table"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "block",
+     "kind",
+     "paragraphs",
+     "table"
+    ],
+    "title": "Section"
+   },
+   "SectionChange": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "title",
+       "heading",
+       "text",
+       "caption",
+       "footnote",
+       "aside",
+       "header",
+       "footer",
+       "number",
+       "figure",
+       "table"
+      ],
+      "title": "Kind"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "title": "SectionChange"
+   },
    "ServerChange": {
     "properties": {
      "url": {
@@ -2586,6 +2773,64 @@
      "label"
     ],
     "title": "Step"
+   },
+   "Table": {
+    "properties": {
+     "columns": {
+      "type": "integer",
+      "title": "Columns"
+     },
+     "heads": {
+      "type": "integer",
+      "title": "Heads",
+      "description": "How many rows at the top are headings"
+     },
+     "rows": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/TableCell"
+       },
+       "type": "array"
+      },
+      "type": "array",
+      "title": "Rows",
+      "description": "Empty cells are left out"
+     }
+    },
+    "type": "object",
+    "required": [
+     "columns",
+     "heads",
+     "rows"
+    ],
+    "title": "Table"
+   },
+   "TableCell": {
+    "properties": {
+     "column": {
+      "type": "integer",
+      "title": "Column"
+     },
+     "span": {
+      "type": "integer",
+      "title": "Span",
+      "description": "How many columns the cell covers"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/Part"
+      },
+      "type": "array",
+      "title": "Parts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "column",
+     "span",
+     "parts"
+    ],
+    "title": "TableCell"
    },
    "TestResult": {
     "properties": {

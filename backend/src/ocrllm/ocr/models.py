@@ -56,6 +56,9 @@ class Model:
         return freed
 
 
+# Finds headings, columns, tables and figures, and their reading order.
+BLOCKS = Model("PaddlePaddle/PP-DocLayoutV4_onnx", "inference.onnx")
+
 MODELS = {
     "paddlevl": Model(
         "PaddlePaddle/PaddleOCR-VL-1.8-GGUF",

@@ -74,9 +74,55 @@ class Line(BaseModel):
     words: list[Word]
 
 
+Kind = Literal[
+    "title",
+    "heading",
+    "text",
+    "caption",
+    "footnote",
+    "aside",
+    "header",
+    "footer",
+    "number",
+    "figure",
+    "table",
+]
+
+
+class Part(BaseModel):
+    """A piece of a line's text, counted in code points."""
+
+    line: int
+    start: int
+    end: int
+
+
+class TableCell(BaseModel):
+    column: int
+    span: int = Field(description="How many columns the cell covers")
+    parts: list[Part]
+
+
+class Table(BaseModel):
+    columns: int
+    heads: int = Field(description="How many rows at the top are headings")
+    rows: list[list[TableCell]] = Field(description="Empty cells are left out")
+
+
+class Section(BaseModel):
+    block: int | None = Field(description="Tells the sections of a page apart")
+    kind: Kind
+    paragraphs: list[list[int]] = Field(description="Line ids, in reading order")
+    table: Table | None
+
+
+class SectionChange(BaseModel):
+    kind: Kind
+
+
 class Page(PageInfo):
     lines: list[Line]
-    paragraphs: list[list[int]] = Field(description="Line ids, in reading order")
+    sections: list[Section] = Field(description="In reading order")
 
 
 class LineText(BaseModel):

@@ -1,5 +1,6 @@
 import io
 import zipfile
+from xml.etree import ElementTree
 
 import pypdfium2
 import pytest
@@ -27,7 +28,8 @@ def line(key, text, top=0.1, direction="ltr", joins=False, keeps=False, role="te
 
 
 def page(number, lines, paragraphs):
-    return {"number": number, "lines": lines, "paragraphs": paragraphs}
+    sections = [{"kind": "text", "paragraphs": paragraphs, "table": None}]
+    return {"number": number, "lines": lines, "sections": sections}
 
 
 @pytest.fixture
@@ -121,3 +123,62 @@ def test_an_old_hidden_layer_is_replaced_and_unread_pages_stay(tmp_path):
     new = searchable(tmp_path / "old.pdf", one, lambda n: [line(1, "right text")])
     assert "right text" in found_in(new) and "wrnog" not in found_in(new)
     assert "wrnog" in found_in(searchable(tmp_path / "old.pdf", one, lambda n: []))
+
+
+@pytest.fixture
+def report():
+    lines = [
+        line(1, "Annual Report", 0.02),
+        line(2, "Results", 0.1),
+        line(3, "Year      1901", 0.2),
+        line(4, "Sales | 5", 0.3),
+        line(5, "Fig. 1", 0.4),
+    ]
+
+    def part(key, start, end):
+        return {"line": key, "start": start, "end": end}
+
+    table = {
+        "columns": 3,
+        "heads": 1,
+        "rows": [
+            [
+                {"column": 0, "span": 1, "parts": [part(3, 0, 4)]},
+                {"column": 1, "span": 2, "parts": [part(3, 10, 14)]},
+            ],
+            [
+                {"column": 0, "span": 1, "parts": [part(4, 0, 7)]},
+                {"column": 2, "span": 1, "parts": [part(4, 8, 9)]},
+            ],
+        ],
+    }
+    sections = [
+        {"kind": "header", "paragraphs": [[1]], "table": None},
+        {"kind": "heading", "paragraphs": [[2]], "table": None},
+        {"kind": "table", "paragraphs": [], "table": table},
+        {"kind": "caption", "paragraphs": [[5]], "table": None},
+    ]
+    return {"number": 1, "lines": lines, "sections": sections}
+
+
+def test_headings_and_tables(report):
+    sheets = [export.sheet(report, by_line=False)]
+    assert export.markdown(sheets, False, False) == (
+        "## Results\n\n| Year | 1901 |  |\n| --- | --- | --- |\n"
+        "| Sales \\| |  | 5 |\n\n*Fig. 1*\n"
+    )
+    assert "Year\t1901\t\nSales |\t\t5" in export.plain(sheets, False, False)
+    assert "Annual Report" in export.plain([export.sheet(report, False, True)], True, False)
+
+    data = export.word(sheets, breaks=True, by_line=False)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        document = ElementTree.fromstring(archive.read("word/document.xml"))
+    name = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    assert [x.get(f"{name}val") for x in document.iter(f"{name}pStyle")] == [
+        "Heading1",
+        "Caption",
+    ]
+    # Every row has to fill the same number of columns.
+    for row in document.iter(f"{name}tr"):
+        spans = [x.find(f"{name}tcPr/{name}gridSpan") for x in row.iter(f"{name}tc")]
+        assert sum(1 if x is None else int(x.get(f"{name}val")) for x in spans) == 3

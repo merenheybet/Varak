@@ -24,11 +24,12 @@ from ocrllm.models import Models
 from ocrllm.ocr.images import load_page, page_aspects, unlock
 from ocrllm.ocr.scripts import line_script, main_script
 from ocrllm.ocr.straight import turn
-from ocrllm.paragraphs import group, joins_next, keeps_hyphen
+from ocrllm.paragraphs import joins_next, keeps_hyphen
 from ocrllm.positions import pieces, word_boxes
 from ocrllm.remote import RemoteError, connect
 from ocrllm.search import find_in, replacements
 from ocrllm.searchable import searchable
+from ocrllm.sections import sections
 from ocrllm.settings import Settings
 from ocrllm.store import Conflict, Missing, Store
 from ocrllm.worker import LANGUAGES, OcrProcess, Queue
@@ -143,7 +144,7 @@ def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
         result.append(
             line | {"words": words, "joins_next": joins, "keeps_hyphen": keeps}
         )
-    return page | {"lines": result, "paragraphs": group([x for x in lines if x["role"] == "text"])}
+    return page | {"lines": result, "sections": sections(result, page["aspect"])}
 
 
 def create_app(data: Path, token: str, read=None, models=None, keys=None) -> FastAPI:
@@ -320,10 +321,12 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         last: Annotated[int | None, Query(ge=1)] = None,
         breaks: bool = True,
         by_line: bool = False,
+        edges: bool = False,
     ):
         """The corrected text as a file. Pages that are not read yet have no text.
 
-        breaks keeps the pages apart, by_line the lines. Both do not concern PDFs.
+        breaks keeps the pages apart, by_line the lines, and edges the headers and
+        footers of the pages. These do not concern PDFs.
         """
         info = store.document(document)
         chosen = [
@@ -352,7 +355,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
                 "txt": export.plain,
             }[format]
             sheets = [
-                export.sheet(full(page["number"]), by_line)
+                export.sheet(full(page["number"]), by_line, edges)
                 for page in chosen
                 if page["status"] == "done"
             ]
@@ -362,6 +365,17 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
             if isinstance(content, str):
                 content = content.encode()
         return Response(content, media_type="application/octet-stream")
+
+    @api.patch(
+        "/documents/{document}/pages/{number}/sections/{block}",
+        response_model=schemas.Page,
+    )
+    def change_section(
+        document: str, number: int, block: int, change: schemas.SectionChange
+    ):
+        """Corrects what a section is, such as a heading that was taken for text."""
+        store.set_kind(store.page(document, number)["id"], block, change.kind)
+        return get_page(document, number)
 
     @api.post("/documents/{document}/pages/{number}/ocr", status_code=202)
     def read_page_again(

@@ -20,6 +20,7 @@
   let last = $state(count);
   let breaks = $state(true);
   let by_line = $state(false);
+  let edges = $state(false);
   let busy = $state(false);
   const chosen = $derived(doc.pages.filter((p) => p.number >= first && p.number <= last));
   const unread = $derived(chosen.filter((p) => p.status !== "done").length);
@@ -29,7 +30,7 @@
   async function run() {
     busy = true;
     const blob = await editor.try(() =>
-      api.export(doc.id, { format, first, last, breaks, by_line }),
+      api.export(doc.id, { format, first, last, breaks, by_line, edges }),
     );
     if (blob) {
       const part = first > 1 || last < count ? ` ${first}-${last}` : "";
@@ -73,6 +74,7 @@
     {:else}
       <label><input type="checkbox" bind:checked={breaks} /> Keep the pages apart</label>
       <label><input type="checkbox" bind:checked={by_line} /> Keep every line as on the scan</label>
+      <label><input type="checkbox" bind:checked={edges} /> Include headers and footers</label>
     {/if}
     {#if unread}
       <p class="warn">

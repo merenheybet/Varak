@@ -73,6 +73,7 @@ def _build(task: Task):
 
 def _serve(pipe) -> None:
     from ocrllm.doubt import page_risks
+    from ocrllm.ocr.blocks import blocks_of, sort_into
     from ocrllm.ocr.engines import PaddleEngine
     from ocrllm.ocr.images import load_page
     from ocrllm.ocr.ink import ink_of, letter_scale, word_marks
@@ -104,9 +105,16 @@ def _serve(pipe) -> None:
                 ink, scale = ink_of(image), letter_scale(found, aspect)
                 if script == "mixed":
                     script = main_script([line.text for line in found])
+                groups = sort_into(blocks_of(image), found, aspect, script)
+                found = [line for _, own in groups for line in own]
+                blocks = [
+                    (index, kind) for index, (kind, own) in enumerate(groups) for _ in own
+                ]
                 risks = page_risks(found, script)
                 lines = []
-                for line, doubts in zip(found, risks, strict=True):
+                for line, doubts, (block, kind) in zip(
+                    found, risks, blocks, strict=True
+                ):
                     own = line_script(line.text, script)
                     direction = _direction(line.polygon, own, aspect)
                     vertical = direction == "vertical"
@@ -121,6 +129,8 @@ def _serve(pipe) -> None:
                             "direction": direction,
                             "marks": marks,
                             "doubts": doubts,
+                            "block": block,
+                            "kind": kind,
                         }
                     )
                 pipe.send(("page", {"lines": lines, "angle": angle, "aspect": aspect}))

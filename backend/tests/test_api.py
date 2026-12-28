@@ -23,6 +23,7 @@ def fake_read(task):
     texts = ["Callough and Callough", "in Calloughs para-"]
     lines = [
         {"text": t, "polygon": p, "confidence": 0.9, "direction": "ltr", "doubts": d}
+        | {"block": 0, "kind": "text"}
         for t, p, d in zip(texts, (BOX, LOW), DOUBTS, strict=True)
     ]
     return {"lines": lines, "angle": task.angle or 0.0, "aspect": 0.7}
@@ -133,7 +134,8 @@ def test_page_has_words_with_positions(client, document):
         "and",
         "Callough",
     ]
-    assert sum(page["paragraphs"], []) == [x["id"] for x in page["lines"]]
+    [section] = page["sections"]
+    assert sum(section["paragraphs"], []) == [x["id"] for x in page["lines"]]
 
 
 def test_page_image(client, document):
@@ -461,3 +463,14 @@ def test_export(client, document):
     assert get(format="txt", first=2).status_code == 422
     assert get(format="pdf", first=3).status_code == 422
     assert get(format="odt").status_code == 422
+
+
+def test_section_can_be_corrected(client, document):
+    url = f"{document}/pages/1/sections/0"
+    page = client.patch(url, json={"kind": "heading"}).json()
+    assert [x["kind"] for x in page["sections"]] == ["heading"]
+    assert client.patch(url, json={"kind": "poem"}).status_code == 422
+    missing = f"{document}/pages/1/sections/7"
+    assert client.patch(missing, json={"kind": "text"}).status_code == 404
+    markdown = client.get(f"{document}/export", params={"format": "md"}).text
+    assert "## Callough and Callough" in markdown

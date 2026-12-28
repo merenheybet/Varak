@@ -98,8 +98,8 @@ def find_angle(image: Image.Image, load: Callable, script: str) -> float:
         return 0.0
     boxes = [np.asarray(box, dtype=float) / scale for box in found.boxes]
     sides = [(*_long_side(box), box) for box in boxes]
-    # Short pieces have no clear direction.
-    lines = sorted((s for s in sides if s[0] > 4 * s[1]), key=lambda s: -s[0])
+    # Short pieces have no clear direction, but tables can consist of short numbers.
+    lines = sorted((s for s in sides if s[0] > 2.5 * s[1]), key=lambda s: -s[0])
     if len(lines) < 3:
         return 0.0
     lying = [s for s in lines if s[2] < 45]

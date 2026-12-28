@@ -62,7 +62,12 @@ _ADDED = {
         "reader": "TEXT NOT NULL DEFAULT 'local'",
     },
     "pages": {"reader": "TEXT", "angle": "REAL NOT NULL DEFAULT 0"},
-    "lines": {"marks": "TEXT", "doubts": "TEXT"},
+    "lines": {
+        "marks": "TEXT",
+        "doubts": "TEXT",
+        "block": "INTEGER",
+        "kind": "TEXT",
+    },
 }
 
 
@@ -187,6 +192,16 @@ class Store:
                 "UPDATE pages SET angle = ?, aspect = ? WHERE id = ?",
                 (angle, aspect, page_id),
             )
+
+    def set_kind(self, page_id: int, block: int, kind: str) -> None:
+        """Changes what a block of the page is, such as a heading or a table."""
+        with self._write() as db:
+            changed = db.execute(
+                "UPDATE lines SET kind = ? WHERE page_id = ? AND block = ?",
+                (kind, page_id, block),
+            ).rowcount
+        if not changed:
+            raise Missing("this page has no such section")
 
     def set_doubts(self, line_id: int, doubts: list[float]) -> None:
         with self._write() as db:
@@ -325,12 +340,14 @@ class Store:
                 same = [k for k in kept if _overlap(k["polygon"], line["polygon"]) > 0.5]
                 if same:
                     db.execute(
-                        "UPDATE lines SET place = ? WHERE id = ?", (place, same[0]["id"])
+                        "UPDATE lines SET place = ?, block = ?, kind = ? WHERE id = ?",
+                        (place, line.get("block"), line.get("kind"), same[0]["id"]),
                     )
                     continue
                 db.execute(
                     "INSERT INTO lines (page_id, place, polygon, direction, original,"
-                    " text, confidence, marks, doubts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " text, confidence, marks, doubts, block, kind)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         page_id,
                         place,
@@ -341,6 +358,8 @@ class Store:
                         line["confidence"],
                         json.dumps(line.get("marks")),
                         json.dumps(line.get("doubts")),
+                        line.get("block"),
+                        line.get("kind"),
                     ),
                 )
 

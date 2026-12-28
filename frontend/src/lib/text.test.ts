@@ -30,6 +30,11 @@ describe("offsets", () => {
 });
 
 describe("piecesOf", () => {
+  it("can show a part of a line, for table cells", () => {
+    const pieces = piecesOf(line(1, "ab cd ef", 0.1, [[0, 2], [3, 5], [6, 8]]), 3, 5);
+    expect(pieces).toEqual([{ text: "cd", word: 1 }]);
+  });
+
   it("keeps every character", () => {
     const pieces = piecesOf(line(1, " 𠮷 b ", 0.1, [[1, 2], [3, 4]]));
     expect(pieces.map((p) => p.text).join("")).toBe(" 𠮷 b ");

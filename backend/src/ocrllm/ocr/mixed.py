@@ -11,6 +11,7 @@ from typing import NamedTuple
 import numpy as np
 from PIL import Image
 
+from ocrllm.ocr.blocks import in_order
 from ocrllm.ocr.engines import (
     Line,
     PaddleEngine,
@@ -19,7 +20,6 @@ from ocrllm.ocr.engines import (
     VisionEngine,
     crop,
 )
-from ocrllm.ocr.layout import reading_order
 from ocrllm.ocr.scripts import MIXED, main_script, script_of
 
 _SCRIPTS = ("latin", "greek", "arabic", "japanese")
@@ -101,7 +101,6 @@ class MixedEngine:
         if not pieces:
             return []
         chosen = choose(self._small, pieces)
-        aspect = image.width / image.height
         lines = [
             Line(x.text, polygon, x.confidence, certain=x.certain)
             for polygon, (_, x) in zip(polygons, chosen, strict=True)
@@ -110,7 +109,7 @@ class MixedEngine:
         arabic = sum(name == "arabic" for name in scripts)
         if arabic >= _MOSTLY * len(lines):
             whole = PlacedEngine(self._reader(), self._small).read(image, "arabic")
-            return whole or reading_order(lines, aspect, "arabic")
+            return whole or in_order(image, lines, "arabic")
 
         turkish = any(_TURKISH & set(line.text) for line in lines)
         for name, wanted in (("japanese", True), ("latin", turkish)):
@@ -130,7 +129,7 @@ class MixedEngine:
                     certain = tuple(x for line in read for x in line.certain or ())
                     lines[place] = replace(lines[place], text=joined, certain=certain)
         lines = [line for line in lines if line.text.strip()]
-        return reading_order(lines, aspect, main_script([x.text for x in lines]))
+        return in_order(image, lines, main_script([x.text for x in lines]))
 
     def close(self) -> None:
         self._small.close()

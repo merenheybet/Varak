@@ -8,6 +8,7 @@ import {
   type Doc,
   type Doubt,
   type Helper,
+  type Kind,
   type Language,
   type Line,
   type Message,
@@ -390,6 +391,13 @@ class Editor {
     if (page) this.pages.set(page.number, page);
     else this.#reloadPages();
     this.#doubtsChanged();
+  }
+
+  async setKind(number: number, block: number, kind: Kind): Promise<void> {
+    const id = this.id;
+    if (!id) return;
+    const page = await this.try(() => api.setKind(id, number, block, kind));
+    if (page && this.id === id) this.pages.set(number, page);
   }
 
   async step(back: boolean): Promise<void> {

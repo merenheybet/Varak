@@ -112,7 +112,8 @@ export interface paths {
          * Export Document
          * @description The corrected text as a file. Pages that are not read yet have no text.
          *
-         *     breaks keeps the pages apart, by_line the lines. Both do not concern PDFs.
+         *     breaks keeps the pages apart, by_line the lines, and edges the headers and
+         *     footers of the pages. These do not concern PDFs.
          */
         get: operations["export_document_api_v1_documents__document__export_get"];
         put?: never;
@@ -121,6 +122,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document}/pages/{number}/sections/{block}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Section
+         * @description Corrects what a section is, such as a heading that was taken for text.
+         */
+        patch: operations["change_section_api_v1_documents__document__pages__number__sections__block__patch"];
         trace?: never;
     };
     "/api/v1/documents/{document}/pages/{number}/ocr": {
@@ -861,10 +882,10 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["Line"][];
             /**
-             * Paragraphs
-             * @description Line ids, in reading order
+             * Sections
+             * @description In reading order
              */
-            paragraphs: number[][];
+            sections: components["schemas"]["Section"][];
         };
         /** PageInfo */
         PageInfo: {
@@ -891,6 +912,18 @@ export interface components {
             engine: string | null;
             /** Seconds */
             seconds: number | null;
+        };
+        /**
+         * Part
+         * @description A piece of a line's text, counted in code points.
+         */
+        Part: {
+            /** Line */
+            line: number;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         };
         /** Place */
         Place: {
@@ -976,6 +1009,33 @@ export interface components {
             /** Query */
             query: string;
         };
+        /** Section */
+        Section: {
+            /**
+             * Block
+             * @description Tells the sections of a page apart
+             */
+            block: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "title" | "heading" | "text" | "caption" | "footnote" | "aside" | "header" | "footer" | "number" | "figure" | "table";
+            /**
+             * Paragraphs
+             * @description Line ids, in reading order
+             */
+            paragraphs: number[][];
+            table: components["schemas"]["Table"] | null;
+        };
+        /** SectionChange */
+        SectionChange: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "title" | "heading" | "text" | "caption" | "footnote" | "aside" | "header" | "footer" | "number" | "figure" | "table";
+        };
         /** ServerChange */
         ServerChange: {
             /** Url */
@@ -1017,6 +1077,33 @@ export interface components {
              * @description What was undone or redone, if anything
              */
             label: string | null;
+        };
+        /** Table */
+        Table: {
+            /** Columns */
+            columns: number;
+            /**
+             * Heads
+             * @description How many rows at the top are headings
+             */
+            heads: number;
+            /**
+             * Rows
+             * @description Empty cells are left out
+             */
+            rows: components["schemas"]["TableCell"][][];
+        };
+        /** TableCell */
+        TableCell: {
+            /** Column */
+            column: number;
+            /**
+             * Span
+             * @description How many columns the cell covers
+             */
+            span: number;
+            /** Parts */
+            parts: components["schemas"]["Part"][];
         };
         /** TestResult */
         TestResult: {
@@ -1351,6 +1438,7 @@ export interface operations {
                 last?: number | null;
                 breaks?: boolean;
                 by_line?: boolean;
+                edges?: boolean;
             };
             header?: never;
             path: {
@@ -1367,6 +1455,43 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_section_api_v1_documents__document__pages__number__sections__block__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: string;
+                number: number;
+                block: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
                 };
             };
             /** @description Validation Error */

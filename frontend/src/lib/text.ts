@@ -16,18 +16,20 @@ export interface Piece {
   word: number;
 }
 
-/** Splits a line into words and the spaces between them. */
-export function piecesOf(line: Line): Piece[] {
+/** Splits a line, or the part from start to end, into words and the spaces between. */
+export function piecesOf(line: Line, start = 0, end = Infinity): Piece[] {
   const points = [...line.text];
   const result: Piece[] = [];
-  let at = 0;
+  let at = start;
   line.words.forEach((word, index) => {
+    if (word.start < start || word.end > end) return;
     if (word.start > at)
       result.push({ text: points.slice(at, word.start).join(""), word: -1 });
     result.push({ text: points.slice(word.start, word.end).join(""), word: index });
     at = word.end;
   });
-  if (at < points.length) result.push({ text: points.slice(at).join(""), word: -1 });
+  const last = Math.min(end, points.length);
+  if (at < last) result.push({ text: points.slice(at, last).join(""), word: -1 });
   return result;
 }
 

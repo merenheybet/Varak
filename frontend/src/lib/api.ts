@@ -14,6 +14,8 @@ export type ServerEvent = Schemas["Event"];
 export type Language = Doc["language"];
 export type Helper = Doc["reader"];
 export type Format = "docx" | "txt" | "md" | "pdf";
+export type Section = Page["sections"][number];
+export type Kind = Section["kind"];
 export type Doubt = Schemas["Doubt"];
 export type Way = NonNullable<Schemas["ReadAgain"]["reader"]>;
 export type Settings = Schemas["Settings"];
@@ -77,6 +79,8 @@ export const api = {
   remove: (id: string) => call("DELETE", `/documents/${id}`),
   page: (id: string, number: number) =>
     json<Page>("GET", `/documents/${id}/pages/${number}`),
+  setKind: (id: string, number: number, block: number, kind: Kind) =>
+    json<Page>("PATCH", `/documents/${id}/pages/${number}/sections/${block}`, { kind }),
   /** angle only keeps the browser from showing an older picture of a turned page. */
   image: async (id: string, number: number, width: number, angle: number) =>
     (
@@ -100,7 +104,7 @@ export const api = {
     }),
   export: async (
     id: string,
-    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean },
+    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean; edges: boolean },
   ) => {
     const query = new URLSearchParams(
       Object.entries(choice).map(([name, value]) => [name, String(value)]),
