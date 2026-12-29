@@ -45,8 +45,9 @@ sent unencrypted, so use that only in a network you trust.
 Other choices: `--general Qwen/Qwen3.5-2B` for a smaller model, `--no-arabic` to leave out
 Nuqta, `--folder PATH` to keep the models somewhere else, `--port NUMBER`.
 
-On NVIDIA cards, `env/bin/pip install "flash-linear-attention[cuda]"` should make reading
-much faster. If the server does not start any more, uninstall it again.
+For every page, the script prints how long it took to take in the picture and to write the
+text. The package `flash-linear-attention` mainly speeds up the first part, so on a page
+with much text it makes little difference.
 
 Without a graphics card it works too, but a page can take many minutes.
 

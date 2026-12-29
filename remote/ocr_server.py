@@ -114,6 +114,29 @@ class Stop(StoppingCriteria):
         return torch.full((input_ids.shape[0],), self.now, device=input_ids.device)
 
 
+class Clock(StoppingCriteria):
+    """Measures how long taking in the page takes, and then writing the text."""
+
+    def __init__(self):
+        self._start = time.perf_counter()
+        self._first = self._last = 0.0
+        self._count = 0
+
+    def __call__(self, input_ids, scores, **_):
+        self._last = time.perf_counter()
+        self._first = self._first or self._last
+        self._count += 1
+        return torch.zeros(input_ids.shape[0], dtype=torch.bool, device=input_ids.device)
+
+    def __str__(self) -> str:
+        writing = self._last - self._first
+        speed = (self._count - 1) / writing if writing else 0.0
+        return (
+            f"taking it in {self._first - self._start:.1f}s, writing {writing:.1f}s"
+            f" ({self._count} tokens, {speed:.0f} per second)"
+        )
+
+
 class Model:
     def __init__(self, repo: str, packed: bool, folder: str | None):
         print(f"Loading {repo}", flush=True)
@@ -175,15 +198,17 @@ class Model:
         certainty = Certainty()
         if request.get("logprobs"):
             steps.append(certainty)
+        clock = Clock()
         with torch.inference_mode():
             output = self._model.generate(
                 **inputs,
                 max_new_tokens=limit,
                 do_sample=False,
                 logits_processor=steps,
-                stopping_criteria=StoppingCriteriaList([stop] if stop else []),
+                stopping_criteria=StoppingCriteriaList([clock, *([stop] if stop else [])]),
                 streamer=streamer,
             )
+        print(clock, flush=True)
         chosen = output[0, inputs["input_ids"].shape[1] :].tolist()
         special = set(self._tokenizer.all_special_ids)
         complete = bool(chosen) and chosen[-1] in special

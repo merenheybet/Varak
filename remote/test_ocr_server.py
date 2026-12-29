@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 import ocr_server
 import pytest
 import torch
+from transformers import GPT2Config, GPT2LMHeadModel, StoppingCriteriaList
 
 
 class Echo:
@@ -91,3 +92,13 @@ def test_likelihood_of_the_chosen_token():
     scores = torch.tensor([[0.0, float("-inf"), 0.0]])
     assert certainty(None, scores) is scores
     assert certainty.values[0].exp().item() == pytest.approx(0.5)
+
+
+def test_clock_does_not_change_the_answer():
+    config = GPT2Config(n_layer=1, n_head=1, n_embd=8, vocab_size=20, eos_token_id=None)
+    model = GPT2LMHeadModel(config).eval()
+    clock, start = ocr_server.Clock(), torch.tensor([[1, 2]])
+    options = {"max_new_tokens": 5, "do_sample": False, "pad_token_id": 0}
+    plain = model.generate(start, **options)
+    timed = model.generate(start, stopping_criteria=StoppingCriteriaList([clock]), **options)
+    assert torch.equal(plain, timed) and "(5 tokens" in str(clock)
