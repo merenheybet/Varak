@@ -14,7 +14,10 @@
   let withNote = $state(false);
 
   async function send(request: string) {
-    if (await editor.ask(request, anchor)) close();
+    if (await editor.ask(request, anchor)) {
+      editor.selection = null;
+      close();
+    }
   }
 </script>
 

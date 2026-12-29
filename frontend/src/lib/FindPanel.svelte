@@ -3,7 +3,7 @@
   import { api, type Match } from "./api";
   import { editor } from "./editor.svelte";
   import Matches from "./Matches.svelte";
-  import { cut } from "./text";
+  import { placesOf } from "./text";
 
   let query = $state("");
   let replacement = $state("");
@@ -39,20 +39,7 @@
   });
 
   async function replace() {
-    const places = chosen.map((i) => {
-      const { line, start, end, text, rest } = matches[i]!;
-      return {
-        line,
-        start,
-        end,
-        found: cut(text, start, end),
-        rest: rest && {
-          line: rest.line,
-          end: rest.end,
-          found: cut(rest.text, 0, rest.end),
-        },
-      };
-    });
+    const places = placesOf(chosen.map((i) => matches[i]!));
     if (await editor.replace(replacement, places, later && unread ? query : null)) {
       editor.say(`Changed ${places.length} ${places.length === 1 ? "place" : "places"}`);
       matches = [];

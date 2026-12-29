@@ -16,6 +16,9 @@
     end?: number;
   } = $props();
 
+  /** The word that is being checked, if it is in this line. */
+  const checked = $derived(editor.checking?.line === line.id ? editor.checking.word : -1);
+
   const pieces = $derived.by(() => {
     const all = piecesOf(line, start, end);
     const last = all[all.length - 1];
@@ -28,7 +31,10 @@
 <span data-line={line.id} data-start={start} class={{ edited: line.edited }}
   >{#each pieces as piece, index (index)}{#if piece.word < 0}{@render shaded(piece)}{:else}<span
         data-word={piece.word}
-        class={{ doubt: editor.marked(line.words[piece.word]?.doubt ?? 0) }}
+        class={{
+          doubt: editor.marked(line.words[piece.word]?.doubt ?? 0),
+          checked: checked === piece.word,
+        }}
         >{@render shaded(piece)}</span
       >{/if}{/each}</span
 >
@@ -66,5 +72,17 @@
     background: var(--hover);
     border-radius: 3px;
     box-shadow: 0 0 0 2px var(--hover);
+  }
+
+  /* After the one above, so that it stays when the pointer is on this word. */
+  span[data-word].checked,
+  span[data-word].checked:global(.hit) {
+    background: var(--checked);
+    border-radius: 3px;
+    box-shadow: 0 0 0 2px var(--checked-line);
+  }
+
+  .checked mark {
+    background: none;
   }
 </style>

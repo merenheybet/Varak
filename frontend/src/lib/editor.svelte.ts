@@ -19,7 +19,15 @@ import {
   type ServerEvent,
   type Settings,
 } from "./api";
-import type { Spot } from "./text";
+import {
+  cut,
+  followWord,
+  placesOf,
+  splitLike,
+  trimBoth,
+  wordsOf,
+  type Spot,
+} from "./text";
 
 function saved(key: string, fallback: string): string {
   try {
@@ -65,6 +73,16 @@ class Editor {
   doubts = $state.raw<Doubt[]>([]);
   /** The marked word that is being checked. */
   checking = $state.raw<Doubt | null>(null);
+  /** What the checked word is being changed to. alone: nothing else in the line changed. */
+  fix = $state.raw<{ text: string; alone: boolean; saved: boolean } | null>(null);
+  /** Grows when a line that is being changed should close without saving. */
+  dropped = $state(0);
+  /** How often the checked word occurs in the document. */
+  same = $state(0);
+  /** The text that is selected, which a question in the chat is about. */
+  selection = $state.raw<Anchor | null>(null);
+  /** Size of the text, where 1 is normal. */
+  scale = $state(Math.min(3, Math.max(0.6, Number(saved("scale", "1")) || 1)));
   /** The answer that is being written right now. */
   writing = $state.raw<{ message: number; text: string } | null>(null);
   /** Who answers in the chat. */
@@ -82,6 +100,8 @@ class Editor {
   #highlightTimer = 0;
   /** Where in the list the last checked word was. */
   #at = 0;
+  /** The latest change of a line, until the backend has it. */
+  #saving: Promise<unknown> = Promise.resolve();
 
   start(): () => void {
     void this.refresh(true);
@@ -117,6 +137,7 @@ class Editor {
     this.marks = marks;
     save("marks", String(marks));
     this.checking = null;
+    this.fix = null;
     void this.#loadDoubts();
   }
 
@@ -158,26 +179,111 @@ class Editor {
       next = later < 0 ? 0 : later - (back ? 1 : 0);
     }
     this.#at = (next + this.doubts.length) % this.doubts.length;
-    const doubt = this.doubts[this.#at]!;
-    this.checking = doubt;
+    this.checking = this.doubts[this.#at]!;
+    this.fix = null;
+    void this.#countSame(this.checking);
+    this.showChecked();
+  }
+
+  showChecked(): void {
+    const doubt = this.checking;
+    if (!doubt) return;
     this.look(doubt.page);
     this.show({ page: doubt.page, line: doubt.line, word: doubt.word }, "both");
   }
 
-  /** Notes that the word is right, and goes on to the next one. */
-  async confirm(): Promise<void> {
+  /** Looks how often the checked word occurs, for correcting all of them at once. */
+  async #countSame(doubt: Doubt): Promise<void> {
+    this.same = 0;
+    const id = this.id;
+    const [word] = trimBoth(doubt.text, doubt.text);
+    if (!id || !word) return;
+    const found = await api.search(id, word).catch(() => []);
+    if (this.checking === doubt) this.same = found.filter((m) => m.exact).length;
+  }
+
+  /** Follows the checked word while its line is being changed. */
+  drafted(line: Line, text: string, saved = false): void {
+    const doubt = this.checking;
+    if (!doubt || doubt.line !== line.id) return;
+    const now = followWord(wordsOf(line), splitLike(line, text), doubt.word);
+    if ("fix" in now) this.fix = { text: now.fix, alone: now.alone, saved };
+    else {
+      this.fix = null;
+      if (saved) this.checking = { ...doubt, word: now.index };
+    }
+  }
+
+  /** The user types a correction next to the question. */
+  typeFix(text: string): void {
     const doubt = this.checking;
     if (!doubt) return;
-    const same = (d: Doubt) => d.line === doubt.line && d.word === doubt.word;
-    const page = await this.try(() => api.confirm(doubt));
-    if (!page) return void this.#loadDoubts();
-    if (this.pages.has(page.number)) this.pages.set(page.number, page);
-    this.doubts = this.doubts.filter((d) => !same(d));
+    this.fix = text === doubt.text ? null : { text, alone: true, saved: false };
+  }
+
+  /** The main button: the word is right, or its correction gets saved. Then the next one. */
+  async settle(): Promise<void> {
+    // Clicking the button ends the editing of a line, which saves it first.
+    await this.#saving;
+    if (!this.checking) return;
+    if (!this.fix) return this.#confirm();
+    if (!this.fix.saved && !(await this.#saveFix())) return;
+    await this.#next();
+  }
+
+  /** Makes the same correction wherever this word occurs, as one step. */
+  async fixAll(): Promise<void> {
+    await this.#saving;
+    const [id, doubt, fix] = [this.id, this.checking, this.fix];
+    if (!id || !doubt || !fix?.alone) return;
+    const [from, to] = trimBoth(doubt.text, fix.text.trim());
+    const found = await this.try(() => api.search(id, from));
+    if (!found) return;
+    const exact = found.filter((match) => match.exact);
+    const unread = this.doc?.pages.some((p) => p.status === "queued" || p.status === "running");
+    // The open line is changed together with the others, so that one undo is enough.
+    this.dropped++;
+    if (exact.length) {
+      if (!(await this.replace(to, placesOf(exact), unread ? from : null))) return;
+      const places = exact.length === 1 ? "1 place" : `${exact.length} places`;
+      const later = unread ? ", and it will be changed on pages read later" : "";
+      this.say(`“${from}” is now “${to}” in ${places}${later}. Undo takes it back.`);
+    } else this.say(`“${from}” does not occur anywhere else`);
+    await this.#next();
+  }
+
+  async #saveFix(): Promise<boolean> {
+    const [doubt, fix] = [this.checking!, this.fix!];
+    await this.load(doubt.page);
+    const line = this.pages.get(doubt.page)?.lines.find((l) => l.id === doubt.line);
+    const word = line?.words[doubt.word];
+    if (!line || !word || cut(line.text, word.start, word.end) !== doubt.text) {
+      this.say("The text has changed in the meantime");
+      this.checking = null;
+      return false;
+    }
+    const text =
+      cut(line.text, 0, word.start) + fix.text.trim() + cut(line.text, word.end, Infinity);
+    return this.edit(line, text);
+  }
+
+  /** Goes on once the list no longer has the words that were just settled. */
+  async #next(): Promise<void> {
+    clearTimeout(this.#doubtTimer);
+    await this.#loadDoubts();
+    this.fix = null;
     if (this.doubts.length) this.check();
     else {
       this.checking = null;
       this.say("No marked words are left");
     }
+  }
+
+  async #confirm(): Promise<void> {
+    const doubt = this.checking!;
+    const page = await this.try(() => api.confirm(doubt));
+    if (page && this.pages.has(page.number)) this.pages.set(page.number, page);
+    await this.#next();
   }
 
   say(text: string): void {
@@ -266,6 +372,8 @@ class Editor {
     this.writing = null;
     this.doubts = [];
     this.checking = null;
+    this.fix = null;
+    this.selection = null;
     this.highlights = [];
     void this.#loadDoubts();
     void this.loadHighlights();
@@ -402,13 +510,29 @@ class Editor {
     return "opened";
   }
 
-  async edit(line: Line, text: string): Promise<void> {
-    if (text.trim() === line.text) return;
-    const page = await this.try(() => api.edit(line.id, text, line.text));
-    if (page) this.pages.set(page.number, page);
-    else this.#reloadPages();
-    this.#doubtsChanged();
-    this.#highlightsChanged();
+  edit(line: Line, text: string): Promise<boolean> {
+    if (text.trim() === line.text) {
+      this.drafted(line, line.text);
+      return Promise.resolve(true);
+    }
+    const work = (async () => {
+      const page = await this.try(() => api.edit(line.id, text, line.text));
+      if (page) {
+        this.drafted(line, page.lines.find((l) => l.id === line.id)?.text ?? text, true);
+        this.pages.set(page.number, page);
+      } else this.#reloadPages();
+      if (this.selection?.line === line.id) this.selection = null;
+      this.#doubtsChanged();
+      this.#highlightsChanged();
+      return !!page;
+    })();
+    this.#saving = work;
+    return work;
+  }
+
+  setScale(scale: number): void {
+    this.scale = Math.min(3, Math.max(0.6, Math.round(scale * 100) / 100));
+    save("scale", String(this.scale));
   }
 
   async loadHighlights(): Promise<void> {

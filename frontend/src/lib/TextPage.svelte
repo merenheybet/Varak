@@ -14,6 +14,7 @@
   let draft = $state("");
   let field = $state<HTMLTextAreaElement | HTMLInputElement>();
   let node: HTMLElement;
+  let starting = 0;
 
   const shown = $derived(visible || forced || editing !== null);
   const page = $derived(shown ? editor.pages.get(info.number) : undefined);
@@ -26,6 +27,10 @@
 
   $effect(() => {
     if (shown) void editor.load(info.number);
+  });
+
+  $effect(() => {
+    if (editor.dropped) editing = null;
   });
 
   // Remembers the real height, so that unloading a page does not move the others.
@@ -61,8 +66,14 @@
       { page: info.number, line: line.id, word: Number(word?.dataset.word ?? -1) },
       "scan",
     );
-    // Dragging selects text for a comment instead.
-    if (getSelection()?.isCollapsed !== false) void begin(line, caretAt(event, line));
+    // Dragging or a double click selects text for a comment instead. A second click
+    // needs a moment to arrive, so editing waits for it.
+    clearTimeout(starting);
+    if (event.detail > 1 || getSelection()?.isCollapsed === false) return;
+    const caret = caretAt(event, line);
+    starting = window.setTimeout(() => {
+      if (getSelection()?.isCollapsed !== false) void begin(line, caret);
+    }, 300);
   }
 
   async function finish(line: Line, next = false) {
@@ -83,6 +94,8 @@
       void finish(line, true);
     } else if (event.key === "Escape") {
       editing = null;
+      // The correction is given up, also for the word that is being checked.
+      editor.drafted(line, line.text);
     }
   }
 
@@ -215,6 +228,8 @@
             aria-label="Line {index + 1}"
             bind:this={field}
             bind:value={draft}
+            data-edits={line.id}
+            oninput={() => editor.drafted(line, draft)}
             onkeydown={(event) => key(event, line)}
             onblur={() => finish(line)}
           ></textarea>
@@ -368,8 +383,8 @@
   .number {
     text-align: right;
     color: var(--muted);
-    font-size: 12px;
-    line-height: 24px;
+    font-size: calc(12px * var(--scale, 1));
+    line-height: calc(24px * var(--scale, 1));
     user-select: none;
     border-right: 2px solid transparent;
     padding-right: 6px;
@@ -381,10 +396,10 @@
 
   .text,
   textarea {
-    font-size: 14.5px;
-    line-height: 24px;
+    font-size: calc(14.5px * var(--scale, 1));
+    line-height: calc(24px * var(--scale, 1));
     padding: 0 16px 0 4px;
-    min-height: 24px;
+    min-height: calc(24px * var(--scale, 1));
   }
 
   .text {
@@ -441,17 +456,17 @@
   .reading h3 {
     margin: 0 0 10px;
     padding: 0 32px;
-    font-size: 17px;
+    font-size: calc(17px * var(--scale, 1));
     line-height: 1.4;
   }
 
   .reading .is-title h3 {
-    font-size: 21px;
+    font-size: calc(21px * var(--scale, 1));
   }
 
   .reading :is(.is-header, .is-footer, .is-number, .is-aside) p,
   .reading :is(.is-footnote, .is-caption, .is-figure) p {
-    font-size: 12px;
+    font-size: calc(12px * var(--scale, 1));
     color: var(--muted);
   }
 
@@ -466,7 +481,7 @@
 
   table {
     border-collapse: collapse;
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--scale, 1));
     line-height: 1.35;
   }
 
@@ -486,7 +501,7 @@
   p:not(.status) {
     margin: 0 0 14px;
     padding: 0 32px;
-    font-size: 17px;
+    font-size: calc(17px * var(--scale, 1));
     line-height: 1.7;
     overflow-wrap: anywhere;
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, Page } from "./api";
-import { cut, piecesOf, shadesOf, spotAt, toPoints, toUnits } from "./text";
+import { cut, followWord, piecesOf, shadesOf, splitLike, trimBoth, spotAt, toPoints, toUnits } from "./text";
 
 const box = (l: number, t: number, r: number, b: number): [number, number][] => [
   [l, t],
@@ -70,5 +70,33 @@ describe("spotAt", () => {
   it("forgives a near miss, but not empty paper", () => {
     expect(spotAt(page, 0.2, 0.152)).toEqual({ page: 3, line: 2, word: 0 });
     expect(spotAt(page, 0.2, 0.5)).toBeNull();
+  });
+});
+
+describe("followWord", () => {
+  const before = ["the", "modem", "city"];
+  it("sees what a word was replaced with", () => {
+    expect(followWord(before, ["the", "modern", "city"], 1)).toEqual({ fix: "modern", alone: true });
+    expect(followWord(before, ["the", "mod", "em", "city"], 1)).toEqual({ fix: "mod em", alone: true });
+    expect(followWord(before, ["the", "city"], 1)).toEqual({ fix: "", alone: true });
+  });
+  it("finds an unchanged word again", () => {
+    expect(followWord(before, ["in", "the", "modem", "city"], 1)).toEqual({ index: 2 });
+    expect(followWord(before, ["the", "modem", "cities"], 1)).toEqual({ index: 1 });
+  });
+  it("knows when more than the word was changed", () => {
+    expect(followWord(before, ["a", "modern", "city"], 1)).toEqual({ fix: "a modern", alone: false });
+  });
+});
+
+describe("corrections", () => {
+  it("leave out shared punctuation only", () => {
+    expect(trimBoth("„Fnnd,“", "„Fund,“")).toEqual(["Fnnd", "Fund"]);
+    expect(trimBoth("Fund,", "Fund.")).toEqual(["Fund,", "Fund."]);
+    expect(trimBoth("(", "(")).toEqual(["(", "("]);
+  });
+  it("split Japanese by character", () => {
+    expect(splitLike(line(1, "京都", 0.1, [[0, 1], [1, 2]]), "東京都")).toEqual(["東", "京", "都"]);
+    expect(splitLike(line(1, "a bc", 0.1, [[0, 1], [2, 4]]), " a  bd ")).toEqual(["a", "bd"]);
   });
 });

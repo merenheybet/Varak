@@ -57,7 +57,7 @@
       editor.check(event.shiftKey);
     } else if (pressed === "enter" && editor.checking && !typing) {
       event.preventDefault();
-      void editor.confirm();
+      void editor.settle();
     } else if (pressed === "z" && !typing) {
       event.preventDefault();
       void editor.step(!event.shiftKey);

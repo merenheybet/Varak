@@ -1,5 +1,5 @@
 // The backend counts Unicode code points, JavaScript counts UTF-16 units.
-import type { Color, Line, Page } from "./api";
+import type { Color, Line, Match, Page, Place } from "./api";
 
 export const toUnits = (text: string, points: number): number =>
   [...text].slice(0, points).join("").length;
@@ -63,6 +63,63 @@ export function shadesOf(piece: Piece, highlights: Line["highlights"]): Shade[] 
     };
   });
 }
+
+/** The words of a line as text. */
+export const wordsOf = (line: Line): string[] =>
+  line.words.map((word) => cut(line.text, word.start, word.end));
+
+/** Splits a corrected text in the same way as the line it comes from. */
+export function splitLike(line: Line, text: string): string[] {
+  // Japanese has no spaces, so there every character is a word.
+  const single = line.words.length > 1 && line.words.every((w) => w.end - w.start === 1);
+  return single ? [...text].filter((c) => c.trim()) : text.split(/\s+/).filter(Boolean);
+}
+
+/**
+ * What became of one word after its line was changed: its new position if it is still the
+ * same, or else what it was replaced with. alone is false if its neighbours changed too.
+ */
+export function followWord(
+  before: string[],
+  after: string[],
+  index: number,
+): { index: number } | { fix: string; alone: boolean } {
+  const most = Math.min(before.length, after.length);
+  let first = 0;
+  while (first < most && before[first] === after[first]) first++;
+  if (index < first) return { index };
+  let last = 0;
+  while (last < most - first && before.at(-1 - last) === after.at(-1 - last)) last++;
+  if (index >= before.length - last) return { index: index + after.length - before.length };
+  return {
+    fix: after.slice(first, after.length - last).join(" "),
+    alone: before.length - last - first === 1,
+  };
+}
+
+/** Leaves out punctuation that both have at their ends, to find the word elsewhere too. */
+export function trimBoth(from: string, to: string): [string, string] {
+  const [a, b] = [[...from], [...to]];
+  const mark = /[\p{P}\p{S}]/u;
+  while (a.length > 1 && b.length > 1 && a[0] === b[0] && mark.test(a[0]!)) {
+    a.shift();
+    b.shift();
+  }
+  while (a.length > 1 && b.length > 1 && a.at(-1) === b.at(-1) && mark.test(a.at(-1)!)) {
+    a.pop();
+    b.pop();
+  }
+  return [a.join(""), b.join("")];
+}
+
+export const placesOf = (matches: Match[]): Place[] =>
+  matches.map(({ line, start, end, text, rest }) => ({
+    line,
+    start,
+    end,
+    found: cut(text, start, end),
+    rest: rest && { line: rest.line, end: rest.end, found: cut(rest.text, 0, rest.end) },
+  }));
 
 export interface Spot {
   page: number;

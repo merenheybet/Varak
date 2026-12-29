@@ -18,8 +18,13 @@
 
   async function send() {
     const request = text;
+    const about = editor.selection;
     text = "";
-    if (!(await editor.ask(request))) text = request;
+    editor.selection = null;
+    if (!(await editor.ask(request, about))) {
+      text = request;
+      editor.selection = about;
+    }
   }
 </script>
 
@@ -73,9 +78,21 @@
       void send();
     }}
   >
+    {#if editor.selection}
+      <p class="about">
+        <span>About the selected <q dir="auto">{editor.selection.found}</q></span>
+        <button
+          type="button"
+          class="plain"
+          aria-label="Ask about the whole document instead"
+          title="Ask about the whole document instead"
+          onclick={() => (editor.selection = null)}>✕</button
+        >
+      </p>
+    {/if}
     <textarea
       rows="2"
-      placeholder="Ask for a change…"
+      placeholder={editor.selection ? "What about it? For example: this should be…" : "Ask for a change…"}
       aria-label="Message"
       bind:value={text}
       onkeydown={(event) => {
@@ -181,6 +198,21 @@
     padding: 10px 12px;
     background: var(--paper);
     border-top: 1px solid var(--rule);
+  }
+
+  .about {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 2px 2px 8px;
+    border-left: 3px solid var(--green);
+    background: var(--soft);
+  }
+
+  .about q {
+    display: inline;
+    font-weight: 600;
+    opacity: 1;
   }
 
   .who {

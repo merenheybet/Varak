@@ -14,7 +14,16 @@
   const page = $derived(editor.pages.get(info.number));
   const spot = $derived(editor.hover?.page === info.number ? editor.hover : null);
   const line = $derived(page?.lines.find((l) => l.id === spot?.line));
-  const word = $derived(line?.words[spot?.word ?? -1]);
+  /** The word that is being checked keeps its own mark, wherever the pointer is. */
+  const checked = $derived.by(() => {
+    const doubt = editor.checking;
+    if (doubt?.page !== info.number) return undefined;
+    return page?.lines.find((l) => l.id === doubt.line)?.words[doubt.word];
+  });
+  const word = $derived.by(() => {
+    const found = line?.words[spot?.word ?? -1];
+    return found === checked ? undefined : found;
+  });
   /** The user's highlights. Those of the scan can be seen on it anyway. */
   const own = $derived(
     (page?.lines ?? []).flatMap((l) =>
@@ -95,6 +104,7 @@
   {/each}
   {#if line}<div class="line" style={style(line.polygon, 2)}></div>{/if}
   {#if word}<div class="word" style={style(word.polygon, 1)}></div>{/if}
+  {#if checked}<div class="checked" style={style(checked.polygon, 2)}></div>{/if}
 </div>
 
 <style>
@@ -112,12 +122,20 @@
     height: 100%;
   }
 
+  .checked,
   .line,
   .shade,
   .word {
     position: absolute;
     pointer-events: none;
     mix-blend-mode: multiply;
+  }
+
+  /* Mostly a frame, because the word has to stay readable on dark photos. */
+  .checked {
+    background: rgb(255 225 77 / 22%);
+    border-radius: 3px;
+    box-shadow: 0 0 0 2px var(--checked-line);
   }
 
   .shade {
