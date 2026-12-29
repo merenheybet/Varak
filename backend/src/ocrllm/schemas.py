@@ -60,6 +60,24 @@ class Confirm(BaseModel):
     text: str = Field(description="The word, to notice conflicts")
 
 
+Color = Literal["yellow", "orange", "red", "pink", "green", "blue", "purple"]
+
+
+class Highlight(BaseModel):
+    id: int
+    start: int
+    end: int
+    color: Color
+    note: str
+    source: Literal["scan", "user"] = Field(description="Found on the scan, or added")
+
+
+class HighlightInText(Highlight):
+    page: int
+    line: int
+    text: str = Field(description="The whole line")
+
+
 class Line(BaseModel):
     id: int
     text: str
@@ -70,6 +88,7 @@ class Line(BaseModel):
     edited: bool
     role: Literal["text", "page_number"]
     joins_next: bool = Field(description="Ends with a hyphen that splits a word")
+    highlights: list[Highlight]
     keeps_hyphen: bool = Field(description="That hyphen is also part of the word")
     words: list[Word]
 
@@ -202,6 +221,22 @@ class Anchor(BaseModel):
     found: str = Field(min_length=1, description="The selected text")
 
 
+class NewHighlight(BaseModel):
+    anchor: Anchor
+    color: Color
+    note: str = Field(default="", max_length=5000)
+
+
+class HighlightChange(BaseModel):
+    color: Color | None = None
+    note: str | None = Field(default=None, max_length=5000)
+
+
+class HighlightAdded(BaseModel):
+    id: int
+    page: "Page"
+
+
 class Ask(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     page: int = Field(description="The page the user is looking at")
@@ -291,7 +326,7 @@ class Viewed(BaseModel):
 class Event(BaseModel):
     """One message on the event stream."""
 
-    type: Literal["page", "document", "queue", "message", "writing", "doubts"]
+    type: Literal["page", "document", "queue", "message", "writing", "doubts", "highlights"]
     document: str | None = None
     number: int | None = None
     status: Status | None = None

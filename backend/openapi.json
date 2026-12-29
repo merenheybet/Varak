@@ -326,7 +326,7 @@
   "/api/v1/documents/{document}/export": {
    "get": {
     "summary": "Export Document",
-    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines, and edges the headers and\nfooters of the pages. These do not concern PDFs.",
+    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines, and edges the headers and\nfooters of the pages. These do not concern PDFs. marks adds highlights and\nnotes to Word files and PDFs.",
     "operationId": "export_document_api_v1_documents__document__export_get",
     "parameters": [
      {
@@ -409,6 +409,16 @@
        "type": "boolean",
        "default": false,
        "title": "Edges"
+      }
+     },
+     {
+      "name": "marks",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": true,
+       "title": "Marks"
       }
      }
     ],
@@ -771,6 +781,182 @@
           "$ref": "#/components/schemas/Doubt"
          },
          "title": "Response Doubts Api V1 Documents  Document  Doubts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/documents/{document}/highlights": {
+   "get": {
+    "summary": "List Highlights",
+    "operationId": "list_highlights_api_v1_documents__document__highlights_get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/HighlightInText"
+         },
+         "title": "Response List Highlights Api V1 Documents  Document  Highlights Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Add Highlight",
+    "operationId": "add_highlight_api_v1_documents__document__highlights_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewHighlight"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HighlightAdded"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/highlights/{key}": {
+   "patch": {
+    "summary": "Change Highlight",
+    "operationId": "change_highlight_api_v1_highlights__key__patch",
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HighlightChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete Highlight",
+    "operationId": "delete_highlight_api_v1_highlights__key__delete",
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page"
         }
        }
       }
@@ -1784,7 +1970,8 @@
        "queue",
        "message",
        "writing",
-       "doubts"
+       "doubts",
+       "highlights"
       ],
       "title": "Type"
      },
@@ -1907,6 +2094,181 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "Highlight": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "start": {
+      "type": "integer",
+      "title": "Start"
+     },
+     "end": {
+      "type": "integer",
+      "title": "End"
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "yellow",
+       "orange",
+       "red",
+       "pink",
+       "green",
+       "blue",
+       "purple"
+      ],
+      "title": "Color"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "scan",
+       "user"
+      ],
+      "title": "Source",
+      "description": "Found on the scan, or added"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "start",
+     "end",
+     "color",
+     "note",
+     "source"
+    ],
+    "title": "Highlight"
+   },
+   "HighlightAdded": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "page"
+    ],
+    "title": "HighlightAdded"
+   },
+   "HighlightChange": {
+    "properties": {
+     "color": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "yellow",
+         "orange",
+         "red",
+         "pink",
+         "green",
+         "blue",
+         "purple"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Color"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 5000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     }
+    },
+    "type": "object",
+    "title": "HighlightChange"
+   },
+   "HighlightInText": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "start": {
+      "type": "integer",
+      "title": "Start"
+     },
+     "end": {
+      "type": "integer",
+      "title": "End"
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "yellow",
+       "orange",
+       "red",
+       "pink",
+       "green",
+       "blue",
+       "purple"
+      ],
+      "title": "Color"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "scan",
+       "user"
+      ],
+      "title": "Source",
+      "description": "Found on the scan, or added"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "line": {
+      "type": "integer",
+      "title": "Line"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "The whole line"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "start",
+     "end",
+     "color",
+     "note",
+     "source",
+     "page",
+     "line",
+     "text"
+    ],
+    "title": "HighlightInText"
+   },
    "Line": {
     "properties": {
      "id": {
@@ -1975,6 +2337,13 @@
       "title": "Joins Next",
       "description": "Ends with a hyphen that splits a word"
      },
+     "highlights": {
+      "items": {
+       "$ref": "#/components/schemas/Highlight"
+      },
+      "type": "array",
+      "title": "Highlights"
+     },
      "keeps_hyphen": {
       "type": "boolean",
       "title": "Keeps Hyphen",
@@ -1999,6 +2368,7 @@
      "edited",
      "role",
      "joins_next",
+     "highlights",
      "keeps_hyphen",
      "words"
     ],
@@ -2184,6 +2554,38 @@
      "created"
     ],
     "title": "Message"
+   },
+   "NewHighlight": {
+    "properties": {
+     "anchor": {
+      "$ref": "#/components/schemas/Anchor"
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "yellow",
+       "orange",
+       "red",
+       "pink",
+       "green",
+       "blue",
+       "purple"
+      ],
+      "title": "Color"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 5000,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "anchor",
+     "color"
+    ],
+    "title": "NewHighlight"
    },
    "Page": {
     "properties": {

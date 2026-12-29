@@ -3,7 +3,7 @@
 import io
 import re
 import zipfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from xml.sax.saxutils import escape
 
 from ocrllm.ocr.scripts import script_of
@@ -34,12 +34,23 @@ class Grid:
         return result
 
 
+@dataclass(frozen=True)
+class Mark:
+    """A highlight in a passage."""
+
+    start: int
+    end: int
+    color: str
+    note: str
+
+
 @dataclass
 class Passage:
     text: str
     rtl: bool
     kind: str = "text"
     grid: Grid | None = None
+    marks: list[Mark] = field(default_factory=list)
 
 
 @dataclass
@@ -56,10 +67,25 @@ class Sheet:
         return f"Page {self.number}{printed}"
 
 
-def _joined(lines: list[dict]) -> str:
-    """The lines as running text, with split words put together again."""
+def _joined(lines: list[dict]) -> tuple[str, list[Mark]]:
+    """The lines as running text, with split words put together again, and highlights."""
     text = ""
+    marks: list[Mark] = []
     for index, line in enumerate(lines):
+        for item in line.get("highlights", ()):
+            start, end = len(text) + item["start"], len(text) + item["end"]
+            before = marks[-1] if marks else None
+            # One stroke of the pen often goes on in the next line.
+            if (
+                before
+                and not (before.note or item["note"])
+                and before.color == item["color"]
+                and item["start"] == 0
+                and before.end >= len(text) - 1
+            ):
+                marks[-1] = replace(before, end=end)
+            else:
+                marks.append(Mark(start, end, item["color"], item["note"]))
         text += line["text"]
         if index + 1 == len(lines):
             break
@@ -67,7 +93,9 @@ def _joined(lines: list[dict]) -> str:
             text = text if line["keeps_hyphen"] else text[:-1]
         elif script_of(text[-1:]) != "japanese" and text[-1:] not in "。、」":
             text += " "
-    return text
+    # Hyphens may be gone from the end of a line.
+    marks = [replace(x, end=min(x.end, len(text))) for x in marks]
+    return text, marks
 
 
 def _grid(table: dict, lines: dict[int, dict]) -> Grid:
@@ -87,9 +115,16 @@ def _grid(table: dict, lines: dict[int, dict]) -> Grid:
     return Grid(table["columns"], table["heads"], rows)
 
 
-def sheet(page: dict, by_line: bool, edges: bool = False) -> Sheet:
-    """page is what the API returns for one page. edges keeps headers and footers."""
+def sheet(
+    page: dict, by_line: bool, edges: bool = False, marks: bool = True
+) -> Sheet:
+    """page is what the API returns for one page. edges keeps headers and footers.
+
+    marks keeps highlights and notes.
+    """
     lines = {line["id"]: line for line in page["lines"]}
+    if not marks:
+        lines = {key: line | {"highlights": []} for key, line in lines.items()}
     printed = next(
         (x["text"].strip() for x in page["lines"] if x["role"] == "page_number"), None
     )
@@ -109,8 +144,11 @@ def sheet(page: dict, by_line: bool, edges: bool = False) -> Sheet:
         if by_line and kind not in ("title", "heading"):
             groups = [[line] for group in groups for line in group]
         for group in groups:
-            text = _CONTROL.sub("", _joined(group))
-            passages.append(Passage(text, group[0]["direction"] == "rtl", kind))
+            text, marks = _joined(group)
+            # Of the same length, or the highlights would move.
+            text = _CONTROL.sub(" ", text)
+            rtl = group[0]["direction"] == "rtl"
+            passages.append(Passage(text, rtl, kind, marks=marks))
     return Sheet(page["number"], printed, [x for x in passages if x.text.strip()])
 
 
@@ -122,6 +160,10 @@ def running(sheets: list[Sheet]) -> list[Passage]:
             before = result[-1] if result else None
             running_on = index == 0 and before and before.kind == passage.kind == "text"
             if running_on and joins_next(before.text, passage.text):
+                cut = len(before.text) - 1
+                before.marks = before.marks + [
+                    replace(x, start=x.start + cut, end=x.end + cut) for x in passage.marks
+                ]
                 before.text = before.text[:-1] + passage.text
             else:
                 result.append(replace(passage))
@@ -180,11 +222,16 @@ _TYPES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Default Extension="xml" ContentType="application/xml"/>\
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>\
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>\
+<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>\
 </Types>"""
 _LINKS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>\
 </Relationships>"""
+_COMMENT_LINK = (
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/'
+    '2006/relationships/comments" Target="comments.xml"/>'
+)
 _WORD = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 _STYLES = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles {_WORD}><w:docDefaults><w:rPrDefault><w:rPr>\
@@ -214,13 +261,54 @@ _LOOKS = {
 }
 
 
-def _run(text: str, rtl: bool, bold: bool = False) -> str:
-    look = ("<w:b/><w:bCs/>" if bold else "") + ("<w:rtl/>" if rtl else "")
+# Light enough for black text.
+_FILLS = {
+    "yellow": "FFF29A",
+    "orange": "FFD59A",
+    "red": "FFB3A8",
+    "pink": "FFC4DE",
+    "green": "C8F0A8",
+    "blue": "B5DDFB",
+    "purple": "DCC8F7",
+}
+
+
+def _run(text: str, rtl: bool, bold: bool = False, color: str | None = None) -> str:
+    look = "<w:b/><w:bCs/>" if bold else ""
+    if color:
+        look += f'<w:shd w:val="clear" w:color="auto" w:fill="{_FILLS[color]}"/>'
+    look += "<w:rtl/>" if rtl else ""
     look = f"<w:rPr>{look}</w:rPr>" if look else ""
     return f'<w:r>{look}<w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
 
 
-def _paragraph(passage: Passage, new_page: bool) -> str:
+def _runs(passage: Passage, notes: list[str]) -> str:
+    """The text in pieces, with colours. Notes become comments, added to notes."""
+    borders = {0, len(passage.text)}
+    for mark in passage.marks:
+        borders |= {mark.start, mark.end}
+    places = sorted(x for x in borders if 0 <= x <= len(passage.text))
+    first = len(notes)
+    noted = [mark for mark in passage.marks if mark.note]
+    notes += [mark.note for mark in noted]
+    result = ""
+    for start, end in zip(places, places[1:]):
+        for key, mark in enumerate(noted, first):
+            if mark.start == start:
+                result += f'<w:commentRangeStart w:id="{key}"/>'
+        colors = [x.color for x in passage.marks if x.start <= start and end <= x.end]
+        color = colors[-1] if colors else None
+        result += _run(passage.text[start:end], passage.rtl, color=color)
+        for key, mark in enumerate(noted, first):
+            if mark.end == end:
+                result += (
+                    f'<w:commentRangeEnd w:id="{key}"/>'
+                    f'<w:r><w:commentReference w:id="{key}"/></w:r>'
+                )
+    return result
+
+
+def _paragraph(passage: Passage, new_page: bool, notes: list[str]) -> str:
     # Word insists on this order of the settings.
     style = _LOOKS.get(passage.kind)
     settings = f'<w:pStyle w:val="{style}"/>' if style else ""
@@ -230,7 +318,7 @@ def _paragraph(passage: Passage, new_page: bool) -> str:
         # A table cannot begin a page by itself, but an empty paragraph can.
         first = f"<w:p><w:pPr>{settings}</w:pPr></w:p>" if new_page else ""
         return first + _table(passage.grid, passage.rtl)
-    return f"<w:p><w:pPr>{settings}</w:pPr>{_run(passage.text, passage.rtl)}</w:p>"
+    return f"<w:p><w:pPr>{settings}</w:pPr>{_runs(passage, notes)}</w:p>"
 
 
 def _table(grid: Grid, rtl: bool) -> str:
@@ -270,15 +358,32 @@ def _table(grid: Grid, rtl: bool) -> str:
     return f"<w:tbl>{settings}{''.join(rows)}</w:tbl><w:p/>"
 
 
+def _comments(notes: list[str]) -> str:
+    items = "".join(
+        f'<w:comment w:id="{key}" w:author="OCRLLM" w:initials="O">'
+        + "".join(
+            f'<w:p><w:r><w:t xml:space="preserve">{escape(_CONTROL.sub("", row))}</w:t></w:r></w:p>'
+            for row in note.splitlines()
+        )
+        + "</w:comment>"
+        for key, note in enumerate(notes)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        f"<w:comments {_WORD}>{items}</w:comments>"
+    )
+
+
 def word(sheets: list[Sheet], breaks: bool, by_line: bool) -> bytes:
+    notes: list[str] = []
     if breaks:
         body = [
-            _paragraph(passage, new_page=index == 0 and place > 0)
+            _paragraph(passage, index == 0 and place > 0, notes)
             for place, item in enumerate(x for x in sheets if x.passages)
             for index, passage in enumerate(item.passages)
         ]
     else:
-        body = [_paragraph(passage, False) for passage in running(sheets)]
+        body = [_paragraph(passage, False, notes) for passage in running(sheets)]
     size = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>'
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -287,7 +392,9 @@ def word(sheets: list[Sheet], breaks: bool, by_line: bool) -> bytes:
     parts = {
         "[Content_Types].xml": _TYPES,
         "_rels/.rels": _LINKS.format(kind="officeDocument", target="word/document.xml"),
-        "word/_rels/document.xml.rels": _LINKS.format(kind="styles", target="styles.xml"),
+        "word/_rels/document.xml.rels": _LINKS.format(kind="styles", target="styles.xml")
+        .replace("</Relationships>", _COMMENT_LINK + "</Relationships>"),
+        "word/comments.xml": _comments(notes),
         "word/styles.xml": _STYLES,
         "word/document.xml": document,
     }

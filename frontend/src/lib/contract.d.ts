@@ -113,7 +113,8 @@ export interface paths {
          * @description The corrected text as a file. Pages that are not read yet have no text.
          *
          *     breaks keeps the pages apart, by_line the lines, and edges the headers and
-         *     footers of the pages. These do not concern PDFs.
+         *     footers of the pages. These do not concern PDFs. marks adds highlights and
+         *     notes to Word files and PDFs.
          */
         get: operations["export_document_api_v1_documents__document__export_get"];
         put?: never;
@@ -257,6 +258,42 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Highlights */
+        get: operations["list_highlights_api_v1_documents__document__highlights_get"];
+        put?: never;
+        /** Add Highlight */
+        post: operations["add_highlight_api_v1_documents__document__highlights_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/highlights/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Highlight */
+        delete: operations["delete_highlight_api_v1_highlights__key__delete"];
+        options?: never;
+        head?: never;
+        /** Change Highlight */
+        patch: operations["change_highlight_api_v1_highlights__key__patch"];
         trace?: never;
     };
     "/api/v1/lines/{line}/confirm": {
@@ -717,7 +754,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "page" | "document" | "queue" | "message" | "writing" | "doubts";
+            type: "page" | "document" | "queue" | "message" | "writing" | "doubts" | "highlights";
             /** Document */
             document?: string | null;
             /** Number */
@@ -748,6 +785,72 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Highlight */
+        Highlight: {
+            /** Id */
+            id: number;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "yellow" | "orange" | "red" | "pink" | "green" | "blue" | "purple";
+            /** Note */
+            note: string;
+            /**
+             * Source
+             * @description Found on the scan, or added
+             * @enum {string}
+             */
+            source: "scan" | "user";
+        };
+        /** HighlightAdded */
+        HighlightAdded: {
+            /** Id */
+            id: number;
+            page: components["schemas"]["Page"];
+        };
+        /** HighlightChange */
+        HighlightChange: {
+            /** Color */
+            color?: ("yellow" | "orange" | "red" | "pink" | "green" | "blue" | "purple") | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** HighlightInText */
+        HighlightInText: {
+            /** Id */
+            id: number;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "yellow" | "orange" | "red" | "pink" | "green" | "blue" | "purple";
+            /** Note */
+            note: string;
+            /**
+             * Source
+             * @description Found on the scan, or added
+             * @enum {string}
+             */
+            source: "scan" | "user";
+            /** Page */
+            page: number;
+            /** Line */
+            line: number;
+            /**
+             * Text
+             * @description The whole line
+             */
+            text: string;
         };
         /** Line */
         Line: {
@@ -781,6 +884,8 @@ export interface components {
              * @description Ends with a hyphen that splits a word
              */
             joins_next: boolean;
+            /** Highlights */
+            highlights: components["schemas"]["Highlight"][];
             /**
              * Keeps Hyphen
              * @description That hyphen is also part of the word
@@ -853,6 +958,20 @@ export interface components {
             proposal: components["schemas"]["Proposal"] | null;
             /** Created */
             created: number;
+        };
+        /** NewHighlight */
+        NewHighlight: {
+            anchor: components["schemas"]["Anchor"];
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "yellow" | "orange" | "red" | "pink" | "green" | "blue" | "purple";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /** Page */
         Page: {
@@ -1439,6 +1558,7 @@ export interface operations {
                 breaks?: boolean;
                 by_line?: boolean;
                 edges?: boolean;
+                marks?: boolean;
             };
             header?: never;
             path: {
@@ -1709,6 +1829,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Doubt"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_highlights_api_v1_documents__document__highlights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightInText"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_highlight_api_v1_documents__document__highlights_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewHighlight"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightAdded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_highlight_api_v1_highlights__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_highlight_api_v1_highlights__key__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HighlightChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
                 };
             };
             /** @description Validation Error */

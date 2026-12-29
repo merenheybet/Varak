@@ -182,3 +182,42 @@ def test_headings_and_tables(report):
     for row in document.iter(f"{name}tr"):
         spans = [x.find(f"{name}tcPr/{name}gridSpan") for x in row.iter(f"{name}tc")]
         assert sum(1 if x is None else int(x.get(f"{name}val")) for x in spans) == 3
+
+
+def marked(text, start, end, color="green", note="", **more):
+    item = {"start": start, "end": end, "color": color, "note": note, "source": "user"}
+    return line(text=text, **more) | {"highlights": [item]}
+
+
+def test_highlights_and_notes_reach_word():
+    lines = [
+        marked("plain green goes", 6, 16, key=1),
+        marked("on here. Why?", 0, 7, key=2),
+        marked("Noted", 0, 5, "pink", "ask <her>\nlater", key=3),
+    ]
+    sheet = export.sheet(page(1, lines, [[1, 2], [3]]), by_line=False)
+    # A stroke over two lines is one highlight.
+    [mark] = sheet.passages[0].marks
+    assert sheet.passages[0].text[mark.start : mark.end] == "green goes on here"
+    with zipfile.ZipFile(io.BytesIO(export.word([sheet], True, False))) as archive:
+        document = archive.read("word/document.xml").decode()
+        comments = ElementTree.fromstring(archive.read("word/comments.xml"))
+        for name in archive.namelist():
+            ElementTree.fromstring(archive.read(name))
+    assert document.count("<w:shd ") == 2 and document.count("<w:commentReference ") == 1
+    assert "".join(comments.itertext()) == "ask <her>later"
+    without = export.sheet(page(1, lines, [[1, 2], [3]]), False, marks=False)
+    assert not any(x.marks for x in without.passages)
+
+
+def test_own_highlights_reach_the_pdf(tmp_path):
+    Image.new("RGB", (800, 1000), "white").save(tmp_path / "a.png")
+    lines = [marked("some green words", 5, 10, note="why", key=1)]
+    one = [{"number": 1, "angle": 0}]
+    data = searchable(tmp_path / "a.png", one, lambda n: lines)
+    [mark] = [x.get_object() for x in PdfReader(io.BytesIO(data)).pages[0]["/Annots"]]
+    assert mark["/Subtype"] == "/Highlight" and mark["/Contents"] == "why"
+    left, _, right, _ = mark["/Rect"]
+    assert 80 < left < right < 230
+    data = searchable(tmp_path / "a.png", one, lambda n: lines, marks=False)
+    assert "/Annots" not in PdfReader(io.BytesIO(data)).pages[0]

@@ -14,6 +14,8 @@ export type ServerEvent = Schemas["Event"];
 export type Language = Doc["language"];
 export type Helper = Doc["reader"];
 export type Format = "docx" | "txt" | "md" | "pdf";
+export type Highlight = Schemas["HighlightInText"];
+export type Color = Highlight["color"];
 export type Section = Page["sections"][number];
 export type Kind = Section["kind"];
 export type Doubt = Schemas["Doubt"];
@@ -79,6 +81,12 @@ export const api = {
   remove: (id: string) => call("DELETE", `/documents/${id}`),
   page: (id: string, number: number) =>
     json<Page>("GET", `/documents/${id}/pages/${number}`),
+  highlights: (id: string) => json<Highlight[]>("GET", `/documents/${id}/highlights`),
+  addHighlight: (id: string, anchor: Anchor, color: Color) =>
+    json<Schemas["HighlightAdded"]>("POST", `/documents/${id}/highlights`, { anchor, color }),
+  changeHighlight: (key: number, change: { color?: Color; note?: string }) =>
+    json<Page>("PATCH", `/highlights/${key}`, change),
+  deleteHighlight: (key: number) => json<Page>("DELETE", `/highlights/${key}`),
   setKind: (id: string, number: number, block: number, kind: Kind) =>
     json<Page>("PATCH", `/documents/${id}/pages/${number}/sections/${block}`, { kind }),
   /** angle only keeps the browser from showing an older picture of a turned page. */
@@ -104,7 +112,7 @@ export const api = {
     }),
   export: async (
     id: string,
-    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean; edges: boolean },
+    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean; edges: boolean; marks: boolean },
   ) => {
     const query = new URLSearchParams(
       Object.entries(choice).map(([name, value]) => [name, String(value)]),

@@ -7,6 +7,8 @@ import {
   type Anchor,
   type Doc,
   type Doubt,
+  type Color,
+  type Highlight,
   type Helper,
   type Kind,
   type Language,
@@ -51,7 +53,11 @@ class Editor {
   /** The place that one side asks the other side to show. */
   target = $state.raw<{ spot: Spot; in: "scan" | "text" | "both" } | null>(null);
   view = $state<"lines" | "full">(saved("view", "lines") === "full" ? "full" : "lines");
-  panel = $state<"chat" | "find" | null>(null);
+  panel = $state<"chat" | "find" | "highlights" | null>(null);
+  /** All highlights of the document, while their panel is open. */
+  highlights = $state.raw<Highlight[]>([]);
+  /** The new highlight that a note is wanted for. */
+  noting = $state<number | null>(null);
   autoApply = $state(saved("auto-apply", "no") === "yes");
   /** How many doubtful words are marked: 0 none, 1 few, 2 more, 3 many. */
   marks = $state(Number(saved("marks", "1")) || 0);
@@ -73,6 +79,7 @@ class Editor {
   #places = new Map<string, number>();
   #noticeTimer = 0;
   #doubtTimer = 0;
+  #highlightTimer = 0;
   /** Where in the list the last checked word was. */
   #at = 0;
 
@@ -259,7 +266,9 @@ class Editor {
     this.writing = null;
     this.doubts = [];
     this.checking = null;
+    this.highlights = [];
     void this.#loadDoubts();
+    void this.loadHighlights();
     const page = this.#places.get(id) ?? 1;
     this.look(page, true);
     if (page > 1) this.show({ page, line: -1, word: -1 }, "both");
@@ -321,6 +330,10 @@ class Editor {
         this.writing = { message: event.message, text: event.text };
       return;
     }
+    if (event.type === "highlights") {
+      if (event.document === this.id) this.#highlightsChanged();
+      return;
+    }
     if (event.type === "doubts") {
       if (event.document === this.id) this.#doubtsChanged();
       return;
@@ -346,7 +359,10 @@ class Editor {
         await this.setPrepare(doc.id, false);
         if (doc.id !== this.id) this.say(`${doc.name} is ready`);
       }
-      if (document === this.id && status === "done") this.#doubtsChanged();
+      if (document === this.id && status === "done") {
+        this.#doubtsChanged();
+        this.#highlightsChanged();
+      }
       if (document === this.id && status !== "running" && this.pages.has(number))
         await this.load(number, true);
       return;
@@ -358,6 +374,7 @@ class Editor {
     if (event.document === this.id) {
       this.#reloadPages();
       this.#doubtsChanged();
+      this.#highlightsChanged();
     }
   }
 
@@ -391,6 +408,44 @@ class Editor {
     if (page) this.pages.set(page.number, page);
     else this.#reloadPages();
     this.#doubtsChanged();
+    this.#highlightsChanged();
+  }
+
+  async loadHighlights(): Promise<void> {
+    const id = this.id;
+    if (!id || this.panel !== "highlights") return;
+    const found = await this.try(() => api.highlights(id));
+    if (found && this.id === id) this.highlights = found;
+  }
+
+  #highlightsChanged(): void {
+    clearTimeout(this.#highlightTimer);
+    this.#highlightTimer = window.setTimeout(() => void this.loadHighlights(), 200);
+  }
+
+  /** Highlights text. With a note, the panel opens to write it. */
+  async highlight(anchor: Anchor, color: Color, withNote: boolean): Promise<boolean> {
+    const id = this.id;
+    if (!id) return false;
+    const added = await this.try(() => api.addHighlight(id, anchor, color));
+    if (!added || this.id !== id) return false;
+    this.pages.set(added.page.number, added.page);
+    getSelection()?.removeAllRanges();
+    if (withNote) {
+      this.noting = added.id;
+      this.panel = "highlights";
+    }
+    return true;
+  }
+
+  async changeHighlight(key: number, change: { color?: Color; note?: string }): Promise<void> {
+    const page = await this.try(() => api.changeHighlight(key, change));
+    if (page && this.pages.has(page.number)) this.pages.set(page.number, page);
+  }
+
+  async deleteHighlight(key: number): Promise<void> {
+    const page = await this.try(() => api.deleteHighlight(key));
+    if (page && this.pages.has(page.number)) this.pages.set(page.number, page);
   }
 
   async setKind(number: number, block: number, kind: Kind): Promise<void> {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Anchor } from "./api";
+  import Colors from "./Colors.svelte";
   import { editor } from "./editor.svelte";
 
   let {
@@ -10,6 +11,7 @@
   }: { anchor: Anchor; left: number; top: number; close: () => void } = $props();
 
   let text = $state("");
+  let withNote = $state(false);
 
   async function send(request: string) {
     if (await editor.ask(request, anchor)) close();
@@ -25,6 +27,14 @@
   }}
 >
   <q>{anchor.found}</q>
+  <div class="mark">
+    <Colors
+      pick={async (color) => {
+        if (await editor.highlight(anchor, color, withNote)) close();
+      }}
+    />
+    <label><input type="checkbox" bind:checked={withNote} /> with a note</label>
+  </div>
   <input
     placeholder="Ask for a change, e.g. this should be…"
     aria-label="Comment for the AI"
@@ -57,7 +67,16 @@
     color: var(--muted);
   }
 
-  input {
+  .mark {
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  label {
+    white-space: nowrap;
+  }
+
+  input:not([type]) {
     width: 100%;
     margin: 8px 0;
     padding: 6px 8px;

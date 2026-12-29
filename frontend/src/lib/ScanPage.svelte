@@ -15,6 +15,19 @@
   const spot = $derived(editor.hover?.page === info.number ? editor.hover : null);
   const line = $derived(page?.lines.find((l) => l.id === spot?.line));
   const word = $derived(line?.words[spot?.word ?? -1]);
+  /** The user's highlights. Those of the scan can be seen on it anyway. */
+  const own = $derived(
+    (page?.lines ?? []).flatMap((l) =>
+      l.highlights
+        .filter((h) => h.source === "user")
+        .flatMap((h) =>
+          l.words
+            .map((w, index) => ({ w, index }))
+            .filter(({ w }) => w.start < h.end && h.start < w.end)
+            .map(({ w, index }) => ({ id: `${h.id} ${index}`, color: h.color, polygon: w.polygon })),
+        ),
+    ),
+  );
   // Only a few sizes, so that zooming does not fetch a new picture every time.
   const size = $derived(width * devicePixelRatio > 1200 ? 2400 : 1200);
   // Changes when reading finds out that the page is turned or crooked.
@@ -77,6 +90,9 @@
   }}
 >
   {#if picture}<img src={picture} alt="Page {info.number}" draggable="false" />{/if}
+  {#each own as { id, color, polygon } (id)}
+    <div class="shade {color}" style={style(polygon, 1)}></div>
+  {/each}
   {#if line}<div class="line" style={style(line.polygon, 2)}></div>{/if}
   {#if word}<div class="word" style={style(word.polygon, 1)}></div>{/if}
 </div>
@@ -97,10 +113,15 @@
   }
 
   .line,
+  .shade,
   .word {
     position: absolute;
     pointer-events: none;
     mix-blend-mode: multiply;
+  }
+
+  .shade {
+    background: var(--shade);
   }
 
   .line {

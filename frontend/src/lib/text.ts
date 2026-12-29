@@ -1,5 +1,5 @@
 // The backend counts Unicode code points, JavaScript counts UTF-16 units.
-import type { Line, Page } from "./api";
+import type { Color, Line, Page } from "./api";
 
 export const toUnits = (text: string, points: number): number =>
   [...text].slice(0, points).join("").length;
@@ -14,6 +14,8 @@ export interface Piece {
   text: string;
   /** Position in the line's words, or -1 for the space between words. */
   word: number;
+  /** Where the piece begins in the line, in code points. */
+  start: number;
 }
 
 /** Splits a line, or the part from start to end, into words and the spaces between. */
@@ -24,13 +26,42 @@ export function piecesOf(line: Line, start = 0, end = Infinity): Piece[] {
   line.words.forEach((word, index) => {
     if (word.start < start || word.end > end) return;
     if (word.start > at)
-      result.push({ text: points.slice(at, word.start).join(""), word: -1 });
-    result.push({ text: points.slice(word.start, word.end).join(""), word: index });
+      result.push({ text: points.slice(at, word.start).join(""), word: -1, start: at });
+    result.push({ text: points.slice(word.start, word.end).join(""), word: index, start: word.start });
     at = word.end;
   });
   const last = Math.min(end, points.length);
-  if (at < last) result.push({ text: points.slice(at, last).join(""), word: -1 });
+  if (at < last) result.push({ text: points.slice(at, last).join(""), word: -1, start: at });
   return result;
+}
+
+export interface Shade {
+  text: string;
+  color: Color | null;
+  note: string;
+}
+
+/** Splits a piece where highlights begin and end. The latest highlight is on top. */
+export function shadesOf(piece: Piece, highlights: Line["highlights"]): Shade[] {
+  const points = [...piece.text];
+  const end = piece.start + points.length;
+  const touching = highlights.filter((h) => h.start < end && piece.start < h.end);
+  if (!touching.length) return [{ text: piece.text, color: null, note: "" }];
+  const borders = new Set([piece.start, end]);
+  for (const h of touching) {
+    borders.add(Math.max(h.start, piece.start));
+    borders.add(Math.min(h.end, end));
+  }
+  const places = [...borders].sort((a, b) => a - b);
+  return places.slice(0, -1).map((from, index) => {
+    const to = places[index + 1]!;
+    const own = touching.filter((h) => h.start <= from && to <= h.end);
+    return {
+      text: points.slice(from - piece.start, to - piece.start).join(""),
+      color: own.at(-1)?.color ?? null,
+      note: own.map((h) => h.note).filter(Boolean).join("\n"),
+    };
+  });
 }
 
 export interface Spot {

@@ -73,12 +73,15 @@ def _build(task: Task):
 
 def _serve(pipe) -> None:
     from ocrllm.doubt import page_risks
+    from ocrllm.highlights import ranges
     from ocrllm.ocr.blocks import blocks_of, sort_into
     from ocrllm.ocr.engines import PaddleEngine
     from ocrllm.ocr.images import load_page
     from ocrllm.ocr.ink import ink_of, letter_scale, word_marks
+    from ocrllm.ocr.markers import Markers
     from ocrllm.ocr.scripts import line_script, main_script
     from ocrllm.ocr.straight import find_angle, turn
+    from ocrllm.positions import word_boxes
     from ocrllm.remote import RemoteError
 
     name, engine = None, None
@@ -102,6 +105,7 @@ def _serve(pipe) -> None:
                 image = turn(image, angle)
                 aspect = image.width / image.height
                 found = [x for x in engine.read(image, script) if x.text.strip()]
+                markers = Markers(image)
                 ink, scale = ink_of(image), letter_scale(found, aspect)
                 if script == "mixed":
                     script = main_script([line.text for line in found])
@@ -121,6 +125,13 @@ def _serve(pipe) -> None:
                     marks = word_marks(
                         ink, line.polygon, line.text, own, vertical, scale
                     )
+                    colours = []
+                    if markers.any:
+                        words = word_boxes(
+                            line.text, line.text, line.polygon, own, vertical, marks
+                        )
+                        found_colours = [markers.colour(x["polygon"]) for x in words]
+                        colours = ranges(line.text, found_colours, own)
                     lines.append(
                         {
                             "text": line.text,
@@ -129,6 +140,7 @@ def _serve(pipe) -> None:
                             "direction": direction,
                             "marks": marks,
                             "doubts": doubts,
+                            "highlights": colours,
                             "block": block,
                             "kind": kind,
                         }

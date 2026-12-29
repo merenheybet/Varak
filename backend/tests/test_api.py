@@ -474,3 +474,21 @@ def test_section_can_be_corrected(client, document):
     assert client.patch(missing, json={"kind": "text"}).status_code == 404
     markdown = client.get(f"{document}/export", params={"format": "md"}).text
     assert "## Callough and Callough" in markdown
+
+
+def test_highlights(client, document):
+    line = client.get(f"{document}/pages/1").json()["lines"][0]
+    anchor = {"line": line["id"], "start": 0, "end": 8, "found": "Callough"}
+    new = {"anchor": anchor, "color": "blue", "note": "who?"}
+    answer = client.post(f"{document}/highlights", json=new)
+    assert answer.status_code == 201
+    [item] = answer.json()["page"]["lines"][0]["highlights"]
+    assert (item["start"], item["end"], item["source"]) == (0, 8, "user")
+    url = f"/api/v1/highlights/{answer.json()['id']}"
+    page = client.patch(url, json={"color": "pink"}).json()
+    assert page["lines"][0]["highlights"][0]["note"] == "who?"
+    [listed] = client.get(f"{document}/highlights").json()
+    assert (listed["page"], listed["color"]) == (1, "pink")
+    assert client.patch(url, json={"color": "brown"}).status_code == 422
+    assert client.delete(url).json()["lines"][0]["highlights"] == []
+    assert client.delete(url).status_code == 404

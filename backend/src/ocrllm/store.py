@@ -10,6 +10,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from ocrllm.highlights import moved
 from ocrllm.roles import mark, offset, printed_number, stuck_number
 from ocrllm.search import Conflict
 
@@ -40,6 +41,14 @@ CREATE TABLE IF NOT EXISTS versions (
   line_id INTEGER NOT NULL REFERENCES lines ON DELETE CASCADE,
   before TEXT NOT NULL, after TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS highlights (
+  id INTEGER PRIMARY KEY, page_id INTEGER NOT NULL REFERENCES pages ON DELETE CASCADE,
+  line_id INTEGER REFERENCES lines ON DELETE SET NULL,
+  start INTEGER NOT NULL, "end" INTEGER NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL,
+  source TEXT NOT NULL, quote TEXT NOT NULL, polygon TEXT NOT NULL, created REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS highlights_line ON highlights (line_id);
+CREATE INDEX IF NOT EXISTS highlights_page ON highlights (page_id);
 CREATE TABLE IF NOT EXISTS state (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rules (
   id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE,
@@ -335,6 +344,18 @@ class Store:
                     "SELECT * FROM lines WHERE page_id = ? AND edited = 1", (page_id,)
                 )
             ]
+            # The user's highlights stay and look for their words in the new text. Those
+            # from the scan are found again, except on lines that are not replaced.
+            waiting = db.execute(
+                "SELECT h.*, l.text FROM highlights h LEFT JOIN lines l ON l.id = h.line_id"
+                " WHERE h.page_id = ? AND h.source = 'user' AND coalesce(l.edited, 0) = 0",
+                (page_id,),
+            ).fetchall()
+            db.execute(
+                "DELETE FROM highlights WHERE page_id = ?1 AND source = 'scan' AND line_id"
+                " IN (SELECT id FROM lines WHERE page_id = ?1 AND edited = 0)",
+                (page_id,),
+            )
             db.execute("DELETE FROM lines WHERE page_id = ? AND edited = 0", (page_id,))
             for place, line in enumerate(lines):
                 same = [k for k in kept if _overlap(k["polygon"], line["polygon"]) > 0.5]
@@ -344,7 +365,7 @@ class Store:
                         (place, line.get("block"), line.get("kind"), same[0]["id"]),
                     )
                     continue
-                db.execute(
+                key = db.execute(
                     "INSERT INTO lines (page_id, place, polygon, direction, original,"
                     " text, confidence, marks, doubts, block, kind)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -361,7 +382,136 @@ class Store:
                         line.get("block"),
                         line.get("kind"),
                     ),
+                ).lastrowid
+                for start, end, color in line.get("highlights") or ():
+                    self._highlight(
+                        db,
+                        (page_id, key, start, end, color, "", "scan"),
+                        line["text"][start:end],
+                        line["polygon"],
+                    )
+            self._place_again(db, page_id, waiting)
+            # Marks of the scan that the user has already made their own.
+            db.execute(
+                "DELETE FROM highlights WHERE page_id = ? AND source = 'scan' AND EXISTS"
+                " (SELECT 1 FROM highlights u WHERE u.line_id = highlights.line_id"
+                "  AND u.source = 'user' AND min(u.\"end\", highlights.\"end\")"
+                "  - max(u.start, highlights.start)"
+                "  > 0.6 * (highlights.\"end\" - highlights.start))",
+                (page_id,),
+            )
+
+    @staticmethod
+    def _highlight(db, values: tuple, quote: str, polygon: list) -> int:
+        """values: page, line, start, end, colour, note and source."""
+        return db.execute(
+            'INSERT INTO highlights (page_id, line_id, start, "end", color, note, source,'
+            " quote, polygon, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*values, quote, json.dumps(polygon), time.time()),
+        ).lastrowid
+
+    @staticmethod
+    def _place_again(db, page_id: int, waiting: list) -> None:
+        """Finds the lines that highlights belong to after a page was read again."""
+        lines = [
+            (row["id"], row["text"], json.loads(row["polygon"]))
+            for row in db.execute(
+                "SELECT id, text, polygon FROM lines WHERE page_id = ?", (page_id,)
+            )
+        ]
+        for item in waiting:
+            old = json.loads(item["polygon"])
+            fitting = [x for x in lines if _overlap(old, x[2]) > 0.3]
+            # The text may have moved to a neighbouring line, so the words count first.
+            best = max(
+                fitting,
+                key=lambda x: (item["quote"] in x[1], _overlap(old, x[2])),
+                default=None,
+            )
+            if best is None:
+                # Kept without a line. The next reading may find one.
+                continue
+            line_id, text, polygon = best
+            place = text.find(item["quote"])
+            if place >= 0:
+                start, end = place, place + len(item["quote"])
+            else:
+                start, end = moved(
+                    item["text"] or "", text, item["start"], item["end"], item["quote"]
                 )
+            if start >= end:
+                # Better the whole line than a note that nobody finds again.
+                start, end = 0, len(text)
+            db.execute(
+                'UPDATE highlights SET line_id = ?, start = ?, "end" = ?, polygon = ?'
+                " WHERE id = ?",
+                (line_id, start, end, json.dumps(polygon), item["id"]),
+            )
+
+    # Highlights
+
+    def highlights(self, document: str) -> list[dict]:
+        """All highlights of the document that have a place, in reading order."""
+        return self._all(
+            'SELECT h.id, h.line_id AS line, h.start, h."end", h.color, h.note, h.source,'
+            " p.number AS page, l.text FROM highlights h JOIN pages p ON p.id = h.page_id"
+            " JOIN lines l ON l.id = h.line_id"
+            ' WHERE p.document_id = ? AND h.start < h."end"'
+            " ORDER BY p.number, l.place, h.start, h.id",
+            document,
+        )
+
+    def page_highlights(self, page_id: int) -> list[dict]:
+        return self._all(
+            'SELECT id, line_id, start, "end", color, note, source FROM highlights'
+            ' WHERE page_id = ? AND line_id IS NOT NULL AND start < "end" ORDER BY id',
+            page_id,
+        )
+
+    def highlight(self, key: int) -> dict:
+        return self._one(
+            "SELECT h.*, p.document_id, p.number AS page FROM highlights h"
+            " JOIN pages p ON p.id = h.page_id WHERE h.id = ?",
+            key,
+        )
+
+    def add_highlight(
+        self, document: str, anchor: dict, color: str, note: str = ""
+    ) -> int:
+        line = self.line(anchor["line"])
+        if line["document_id"] != document:
+            raise Missing("not found")
+        start, end = anchor["start"], anchor["end"]
+        if not 0 <= start < end or line["text"][start:end] != anchor["found"]:
+            raise Conflict("the text has changed in the meantime")
+        with self._write() as db:
+            # A new colour on the same words replaces the old one, but never a note.
+            db.execute(
+                "DELETE FROM highlights WHERE line_id = ? AND start >= ?"
+                ' AND "end" <= ? AND note = \'\'',
+                (line["id"], start, end),
+            )
+            return self._highlight(
+                db,
+                (line["page_id"], line["id"], start, end, color, note, "user"),
+                anchor["found"],
+                line["polygon"],
+            )
+
+    def change_highlight(self, key: int, color: str | None, note: str | None) -> None:
+        self.highlight(key)
+        with self._write() as db:
+            # What the user has worked on is theirs, even if it came from the scan.
+            db.execute(
+                "UPDATE highlights SET color = coalesce(?, color),"
+                " note = coalesce(?, note), source = 'user' WHERE id = ?",
+                (color, note, key),
+            )
+
+    def delete_highlight(self, key: int) -> None:
+        self.highlight(key)
+        with self._write() as db:
+            db.execute("DELETE FROM highlights WHERE id = ?", (key,))
 
     def settle_page_numbers(self, document: str) -> int:
         """Separates printed page numbers that were read as part of the text.
@@ -508,6 +658,17 @@ class Store:
 
     @staticmethod
     def _set_text(db, line_id: int, text: str) -> None:
+        marked = db.execute(
+            'SELECT h.id, h.start, h."end", h.quote, l.text FROM highlights h'
+            " JOIN lines l ON l.id = h.line_id WHERE l.id = ?",
+            (line_id,),
+        ).fetchall()
+        for row in marked:
+            start, end = moved(row["text"], text, row["start"], row["end"], row["quote"])
+            db.execute(
+                'UPDATE highlights SET start = ?, "end" = ? WHERE id = ?',
+                (start, end, row["id"]),
+            )
         db.execute(
             "UPDATE lines SET text = ?, edited = (original != ?) WHERE id = ?",
             (text, text, line_id),

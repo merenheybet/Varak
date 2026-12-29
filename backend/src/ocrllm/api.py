@@ -287,6 +287,10 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     def get_page(document: str, number: int):
         page = store.page(document, number)
         lines = store.lines(page["id"])
+        marked: dict[int, list] = {}
+        for item in store.page_highlights(page["id"]):
+            marked.setdefault(item["line_id"], []).append(item)
+        lines = [line | {"highlights": marked.get(line["id"], [])} for line in lines]
         script = _page_script(store.document(document)["language"], lines)
         return _full_page(page, lines, script, partial(store.occurs, document))
 
@@ -322,11 +326,13 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         breaks: bool = True,
         by_line: bool = False,
         edges: bool = False,
+        marks: bool = True,
     ):
         """The corrected text as a file. Pages that are not read yet have no text.
 
         breaks keeps the pages apart, by_line the lines, and edges the headers and
-        footers of the pages. These do not concern PDFs.
+        footers of the pages. These do not concern PDFs. marks adds highlights and
+        notes to Word files and PDFs.
         """
         info = store.document(document)
         chosen = [
@@ -343,7 +349,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         if format == "pdf":
             try:
                 content = searchable(
-                    files / info["file"], chosen, lambda n: full(n)["lines"]
+                    files / info["file"], chosen, lambda n: full(n)["lines"], marks
                 )
             except (PyPdfError, ValueError, KeyError, TypeError) as problem:
                 reason = "This PDF cannot be changed. Please export the text instead"
@@ -355,7 +361,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
                 "txt": export.plain,
             }[format]
             sheets = [
-                export.sheet(full(page["number"]), by_line, edges)
+                export.sheet(full(page["number"]), by_line, edges, marks)
                 for page in chosen
                 if page["status"] == "done"
             ]
@@ -449,6 +455,39 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
                         place = {"page": number, "line": line["id"], "word": index}
                         found.append(place | {"text": text})
         return found
+
+    # Highlights
+
+    @api.get(
+        "/documents/{document}/highlights", response_model=list[schemas.HighlightInText]
+    )
+    def list_highlights(document: str):
+        store.document(document)
+        return store.highlights(document)
+
+    @api.post(
+        "/documents/{document}/highlights",
+        response_model=schemas.HighlightAdded,
+        status_code=201,
+    )
+    def add_highlight(document: str, new: schemas.NewHighlight):
+        key = store.add_highlight(document, new.anchor.model_dump(), new.color, new.note)
+        events.send({"type": "highlights", "document": document})
+        return {"id": key, "page": get_page(document, store.highlight(key)["page"])}
+
+    @api.patch("/highlights/{key}", response_model=schemas.Page)
+    def change_highlight(key: int, change: schemas.HighlightChange):
+        store.change_highlight(key, change.color, change.note)
+        found = store.highlight(key)
+        events.send({"type": "highlights", "document": found["document_id"]})
+        return get_page(found["document_id"], found["page"])
+
+    @api.delete("/highlights/{key}", response_model=schemas.Page)
+    def delete_highlight(key: int):
+        found = store.highlight(key)
+        store.delete_highlight(key)
+        events.send({"type": "highlights", "document": found["document_id"]})
+        return get_page(found["document_id"], found["page"])
 
     @api.post("/lines/{line}/confirm", response_model=schemas.Page)
     def confirm(line: int, choice: schemas.Confirm):

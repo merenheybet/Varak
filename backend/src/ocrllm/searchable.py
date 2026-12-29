@@ -295,7 +295,52 @@ def _picture(file: Path, number: int, angle: float) -> PageObject:
     return PdfReader(data).pages[0]
 
 
-def searchable(file: Path, pages: Iterable[dict], lines_of: Callable) -> bytes:
+_COLOURS = {
+    "yellow": (1.0, 0.92, 0.35),
+    "orange": (1.0, 0.75, 0.4),
+    "red": (1.0, 0.5, 0.45),
+    "pink": (1.0, 0.6, 0.8),
+    "green": (0.6, 0.9, 0.4),
+    "blue": (0.5, 0.8, 1.0),
+    "purple": (0.78, 0.65, 0.95),
+}
+
+
+def _add_highlights(writer: PdfWriter, page: PageObject, lines: list[dict]) -> None:
+    """Adds the user's highlights. Those of the scan can be seen on it already."""
+    width, height = float(page.mediabox.width), float(page.mediabox.height)
+    marks = page.get("/Annots")
+    marks = ArrayObject(marks.get_object()) if marks else ArrayObject()
+    for line in lines:
+        for item in line.get("highlights", ()):
+            boxes = [
+                word["polygon"]
+                for word in line["words"]
+                if word["start"] < item["end"] and item["start"] < word["end"]
+            ]
+            if item["source"] != "user" or not boxes:
+                continue
+            xs = [x * width for box in boxes for x, _ in box]
+            ys = [(1 - y) * height for box in boxes for _, y in box]
+            left, right, low, high = min(xs), max(xs), min(ys), max(ys)
+            mark = _entries(
+                Type=NameObject("/Annot"),
+                Subtype=NameObject("/Highlight"),
+                Rect=_numbers(left, low, right, high),
+                # Viewers expect the upper corners first, whatever the standard says.
+                QuadPoints=_numbers(left, high, right, high, left, low, right, low),
+                C=_numbers(*_COLOURS[item["color"]]),
+                F=NumberObject(4),
+                Contents=TextStringObject(item["note"]),
+            )
+            marks.append(writer._add_object(mark))
+    if marks:
+        page[NameObject("/Annots")] = marks
+
+
+def searchable(
+    file: Path, pages: Iterable[dict], lines_of: Callable, marks: bool = True
+) -> bytes:
     """pages need number and angle. lines_of(number) gives the lines, or nothing.
 
     Pages that already show real text are searchable, so they stay as they are.
@@ -310,7 +355,11 @@ def searchable(file: Path, pages: Iterable[dict], lines_of: Callable) -> bytes:
         state = _state_of(found) if source else "no"
         lines = lines_of(number)
         page = writer.add_page(found)
-        if state == "visible" or not lines:
+        if not lines:
+            continue
+        if state == "visible":
+            if marks and not angle:
+                _add_highlights(writer, page, lines)
             continue
         if state == "hidden":
             # The layer of another program would be found as well, with its mistakes.
@@ -327,6 +376,8 @@ def searchable(file: Path, pages: Iterable[dict], lines_of: Callable) -> bytes:
         layer[NameObject("/Resources")] = _entries(Font=_entries(OCR=letters.font))
         shown.merge_page(layer)
         shown.compress_content_streams()
+        if marks:
+            _add_highlights(writer, shown, lines)
     letters.finish()
     data = io.BytesIO()
     writer.write(data)

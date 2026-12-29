@@ -14,8 +14,14 @@
   --soft: #f4f5f6;
   --hover: rgb(9 136 66 / 24%);
   --mark: #fcc483;
-  --doubt: rgb(252 196 131 / 38%);
-  --doubt-line: #c27100;
+  --doubt-line: #d0341b;
+  --yellow: #fff29a;
+  --orange: #ffd59a;
+  --red: #ffb3a8;
+  --pink: #ffc4de;
+  --light-green: #c8f0a8;
+  --blue: #b5ddfb;
+  --purple: #dcc8f7;
   --edited: #3265b2;
   --danger: #b83a33;
   --added: #d4f3dd;
@@ -83,4 +89,27 @@ button.plain {
 :focus-visible {
   outline: 2px solid var(--edited);
   outline-offset: 1px;
+}
+
+/* The colour of a highlight, for text, scan and buttons alike. */
+.yellow {
+  --shade: var(--yellow);
+}
+.orange {
+  --shade: var(--orange);
+}
+.red {
+  --shade: var(--red);
+}
+.pink {
+  --shade: var(--pink);
+}
+.green {
+  --shade: var(--light-green);
+}
+.blue {
+  --shade: var(--blue);
+}
+.purple {
+  --shade: var(--purple);
 }

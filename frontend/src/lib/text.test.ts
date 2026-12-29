@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, Page } from "./api";
-import { cut, piecesOf, spotAt, toPoints, toUnits } from "./text";
+import { cut, piecesOf, shadesOf, spotAt, toPoints, toUnits } from "./text";
 
 const box = (l: number, t: number, r: number, b: number): [number, number][] => [
   [l, t],
@@ -29,10 +29,22 @@ describe("offsets", () => {
   });
 });
 
+describe("shadesOf", () => {
+  it("splits a word where a highlight begins, counting code points", () => {
+    const mark = { id: 1, start: 1, end: 9, color: "green", note: "x", source: "user" } as const;
+    const shades = shadesOf({ text: "𠮷野家", word: 0, start: 0 }, [mark]);
+    expect(shades.map((s) => [s.text, s.color, s.note])).toEqual([
+      ["𠮷", null, ""],
+      ["野家", "green", "x"],
+    ]);
+    expect(shadesOf({ text: "ab", word: 0, start: 20 }, [mark])[0]!.color).toBeNull();
+  });
+});
+
 describe("piecesOf", () => {
   it("can show a part of a line, for table cells", () => {
     const pieces = piecesOf(line(1, "ab cd ef", 0.1, [[0, 2], [3, 5], [6, 8]]), 3, 5);
-    expect(pieces).toEqual([{ text: "cd", word: 1 }]);
+    expect(pieces).toEqual([{ text: "cd", word: 1, start: 3 }]);
   });
 
   it("keeps every character", () => {

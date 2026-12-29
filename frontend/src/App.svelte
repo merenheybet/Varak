@@ -4,6 +4,7 @@
   import { editor } from "./lib/editor.svelte";
   import ExportDialog from "./lib/ExportDialog.svelte";
   import FindPanel from "./lib/FindPanel.svelte";
+  import HighlightPanel from "./lib/HighlightPanel.svelte";
   import Library from "./lib/Library.svelte";
   import OpenDialog from "./lib/OpenDialog.svelte";
   import Preparing from "./lib/Preparing.svelte";
@@ -66,8 +67,10 @@
   const busy = $derived(
     editor.docs.some((d) => d.pages.some((p) => p.status === "queued" || p.status === "running")),
   );
-  const toggle = (panel: "chat" | "find") =>
-    (editor.panel = editor.panel === panel ? null : panel);
+  function toggle(panel: "chat" | "find" | "highlights") {
+    editor.panel = editor.panel === panel ? null : panel;
+    void editor.loadHighlights();
+  }
 </script>
 
 <svelte:window
@@ -94,6 +97,13 @@
     <button disabled={!editor.doc} onclick={() => editor.step(false)}>Redo</button>
     <button disabled={!editor.doc} aria-pressed={editor.panel === "find"} onclick={() => toggle("find")}>
       Find
+    </button>
+    <button
+      disabled={!editor.doc}
+      aria-pressed={editor.panel === "highlights"}
+      onclick={() => toggle("highlights")}
+    >
+      Highlights
     </button>
     <button disabled={!editor.doc} aria-pressed={editor.panel === "chat"} onclick={() => toggle("chat")}>
       Chat
@@ -127,7 +137,7 @@
         ></div>
         <TextPane />
       </div>
-      {#if editor.panel === "chat"}<ChatPanel />{:else if editor.panel === "find"}<FindPanel />{/if}
+      {#if editor.panel === "chat"}<ChatPanel />{:else if editor.panel === "find"}<FindPanel />{:else if editor.panel === "highlights"}<HighlightPanel />{/if}
     </main>
   {/if}
   {#if !editor.connected}
