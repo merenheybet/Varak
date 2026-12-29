@@ -10,6 +10,8 @@
   import { cut, toPoints } from "./text";
 
   let area: HTMLElement;
+  /** The controls float over this much of the upper edge. */
+  let top = $state(50);
   let forced = $state<number | null>(null);
   let comment = $state.raw<{ anchor: Anchor; left: number; top: number } | null>(null);
 
@@ -54,8 +56,8 @@
       if (!found) return;
       const box = found.getBoundingClientRect();
       const view = area.getBoundingClientRect();
-      if (line < 0) area.scrollBy({ top: box.top - view.top });
-      else if (box.top < view.top + 20 || box.bottom > view.bottom - 40)
+      if (line < 0) area.scrollBy({ top: box.top - view.top - top });
+      else if (box.top < view.top + top + 10 || box.bottom > view.bottom - 40)
         area.scrollBy({ top: box.top - view.top - view.height / 2, behavior: "smooth" });
       if (line >= 0) editor.hover = target.spot;
     });
@@ -66,13 +68,13 @@
   $effect(() => {
     void editor.doc?.id;
     const watcher = new ResizeObserver((entries) => {
-      const top = area.getBoundingClientRect().top;
+      const edge = area.getBoundingClientRect().top;
       let shift = 0;
       for (const { target } of entries) {
         const box = target.getBoundingClientRect();
         const before = heights.get(target);
         heights.set(target, box.height);
-        if (before !== undefined && box.top < top && box.top + before <= top + 40)
+        if (before !== undefined && box.top < edge && box.top + before <= edge + 40)
           shift += box.height - before;
       }
       if (shift) area.scrollTop += shift;
@@ -167,113 +169,116 @@
 </script>
 
 <section aria-label="Text">
-  <div class="tools">
-    <div class="segments" role="group" aria-label="Show text as">
-      <button aria-pressed={editor.view === "lines"} title={tip("lines")} onclick={() => editor.setView("lines")}>
-        Lines
-      </button>
-      <button aria-pressed={editor.view === "full"} title={tip("full")} onclick={() => editor.setView("full")}>
-        Full Text
-      </button>
+  <div class="top" bind:offsetHeight={top}>
+    <div class="tools">
+      <div class="segments capsule glass" role="group" aria-label="Show text as">
+        <button aria-pressed={editor.view === "lines"} title={tip("lines")} onclick={() => editor.setView("lines")}>
+          Lines
+        </button>
+        <button aria-pressed={editor.view === "full"} title={tip("full")} onclick={() => editor.setView("full")}>
+          Full Text
+        </button>
+      </div>
+      <div class="check capsule glass">
+        {#if editor.marks}
+          <button
+            class="plain"
+            aria-label="Previous marked word"
+            title={tip("previous")}
+            disabled={!editor.doubts.length}
+            onclick={() => editor.check(true)}><Icon name="back" size={14} /></button
+          >
+          <span title="Words without a mark can be wrong too">{editor.doubts.length} to check</span>
+          <button
+            class="plain"
+            aria-label="Next marked word"
+            title={tip("next")}
+            disabled={!editor.doubts.length}
+            onclick={() => editor.check()}><Icon name="next" size={14} /></button
+          >
+        {/if}
+        <select
+          aria-label="Marked words"
+          title="Marks Words That May Have Been Misread"
+          value={editor.marks}
+          onchange={(event) => editor.setMarks(Number(event.currentTarget.value))}
+        >
+          <option value={0}>No Marks</option>
+          <option value={1}>Few Marks</option>
+          <option value={2}>More Marks</option>
+          <option value={3}>Many Marks</option>
+        </select>
+      </div>
+      <div class="size capsule glass" role="group" aria-label="Text size">
+        <button class="plain" aria-label="Smaller text" title={tip("smaller")} onclick={() => resize(editor.scale / 1.1)}>
+          <Icon name="minus" size={14} />
+        </button>
+        <button class="plain value" title={tip("normal")} onclick={() => resize(1)}>{Math.round(editor.scale * 100)}%</button>
+        <button class="plain" aria-label="Larger text" title={tip("larger")} onclick={() => resize(editor.scale * 1.1)}>
+          <Icon name="plus" size={14} />
+        </button>
+      </div>
     </div>
-    <div class="check">
-      {#if editor.marks}
-        <button
-          class="plain"
-          aria-label="Previous marked word"
-          title={tip("previous")}
-          disabled={!editor.doubts.length}
-          onclick={() => editor.check(true)}><Icon name="back" size={14} /></button
-        >
-        <span title="Words without a mark can be wrong too">{editor.doubts.length} to check</span>
-        <button
-          class="plain"
-          aria-label="Next marked word"
-          title={tip("next")}
-          disabled={!editor.doubts.length}
-          onclick={() => editor.check()}><Icon name="next" size={14} /></button
-        >
-      {/if}
-      <select
-        aria-label="Marked words"
-        title="Marks Words That May Have Been Misread"
-        value={editor.marks}
-        onchange={(event) => editor.setMarks(Number(event.currentTarget.value))}
+    {#if editor.checking}
+      {@const { checking, fix } = editor}
+      {@const others = editor.same - (fix?.saved ? 1 : 0)}
+      <form
+        class="word glass"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void editor.settle();
+        }}
       >
-        <option value={0}>No Marks</option>
-        <option value={1}>Few Marks</option>
-        <option value={2}>More Marks</option>
-        <option value={3}>Many Marks</option>
-      </select>
-    </div>
-    <div class="size" role="group" aria-label="Text size">
-      <button class="plain" aria-label="Smaller text" title={tip("smaller")} onclick={() => resize(editor.scale / 1.1)}>
-        <Icon name="minus" size={14} />
-      </button>
-      <button class="plain value" title={tip("normal")} onclick={() => resize(1)}>{Math.round(editor.scale * 100)}%</button>
-      <button class="plain" aria-label="Larger text" title={tip("larger")} onclick={() => resize(editor.scale * 1.1)}>
-        <Icon name="plus" size={14} />
-      </button>
-    </div>
-  </div>
-  {#if editor.checking}
-    {@const { checking, fix } = editor}
-    {@const others = editor.same - (fix?.saved ? 1 : 0)}
-    <form
-      class="word"
-      onsubmit={(event) => {
-        event.preventDefault();
-        void editor.settle();
-      }}
-    >
-      <button type="button" class="plain where" title="Show This Word Again" onclick={() => editor.showChecked()}>
-        {fix ? "Change" : "Is"} <bdi>{checking.text}</bdi>
-      </button>
-      {fix ? "to" : "right?"}
-      <input
-        aria-label="Correction"
-        title="Type the correction here, or click the word in the text"
-        dir="auto"
-        spellcheck="false"
-        readonly={fix?.saved}
-        size={Math.max(8, [...(fix?.text ?? checking.text)].length + 1)}
-        value={fix?.text ?? checking.text}
-        oninput={(event) => editor.typeFix(event.currentTarget.value)}
-      />
-      <!-- One button for all three, so that it does not vanish while it is being clicked. -->
-      <button class="main" title={tip("settle")}>
-        {fix ? (fix.saved ? "Next" : "Apply Fix") : "Yes, Next"}
-      </button>
-      {#if fix?.alone && fix.text.trim() && others > 0 && (fix.saved || others > 1)}
-        <!-- Without the default action, the line that is being changed stays open. -->
+        <button type="button" class="plain where" title="Show This Word Again" onclick={() => editor.showChecked()}>
+          {fix ? "Change" : "Is"} <bdi>{checking.text}</bdi>
+        </button>
+        {fix ? "to" : "right?"}
+        <input
+          aria-label="Correction"
+          title="Type the correction here, or click the word in the text"
+          dir="auto"
+          spellcheck="false"
+          readonly={fix?.saved}
+          size={Math.max(8, [...(fix?.text ?? checking.text)].length + 1)}
+          value={fix?.text ?? checking.text}
+          oninput={(event) => editor.typeFix(event.currentTarget.value)}
+        />
+        <!-- One button for all three, so that it does not vanish while it is being clicked. -->
+        <button class="main" title={tip("settle")}>
+          {fix ? (fix.saved ? "Next" : "Apply Fix") : "Yes, Next"}
+        </button>
+        {#if fix?.alone && fix.text.trim() && others > 0 && (fix.saved || others > 1)}
+          <!-- Without the default action, the line that is being changed stays open. -->
+          <button
+            type="button"
+            title="Corrects this word wherever it occurs"
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => editor.fixAll()}
+          >
+            Fix All {others}
+          </button>
+        {/if}
+        {#if !fix?.saved}<button type="button" onclick={() => editor.check()}>Skip</button>{/if}
+        <small>Words without a mark can be wrong too.</small>
         <button
           type="button"
-          title="Corrects this word wherever it occurs"
-          onmousedown={(event) => event.preventDefault()}
-          onclick={() => editor.fixAll()}
+          class="plain"
+          aria-label="Stop checking"
+          onclick={() => {
+            editor.checking = null;
+            editor.fix = null;
+          }}><Icon name="close" size={12} /></button
         >
-          Fix All {others}
-        </button>
-      {/if}
-      {#if !fix?.saved}<button type="button" onclick={() => editor.check()}>Skip</button>{/if}
-      <small>Words without a mark can be wrong too.</small>
-      <button
-        type="button"
-        class="plain"
-        aria-label="Stop checking"
-        onclick={() => {
-          editor.checking = null;
-          editor.fix = null;
-        }}><Icon name="close" size={12} /></button
-      >
-    </form>
-  {/if}
+      </form>
+    {/if}
+  </div>
   <div class="frame">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="area"
       data-scroll
       style:--scale={editor.scale}
+      style:padding-top="{top}px"
       bind:this={area}
       onscroll={scrolled}
       onpointerover={hover}
@@ -300,42 +305,51 @@
 <style>
   section {
     container-type: inline-size;
-    display: flex;
-    flex-direction: column;
+    position: relative;
     height: 100%;
     min-width: 0;
+    border-radius: var(--panel);
+    overflow: hidden;
     background: var(--content);
   }
 
+  /* Floats over the text, which scrolls underneath. */
+  .top {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 4;
+    padding: 9px 12px;
+    pointer-events: none;
+  }
+
+  .top > * {
+    pointer-events: auto;
+  }
+
+  /* Text fades out below the controls, so that they stay readable. */
+  .top::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -8px;
+    background: linear-gradient(var(--content) 35%, transparent);
+    opacity: 0.85;
+  }
+
   .tools {
-    flex: none;
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding: 0 8px 0 10px;
-    background: var(--window);
-    border-bottom: 1px solid var(--separator);
+    gap: 8px;
     white-space: nowrap;
   }
 
-  .segments {
-    display: flex;
-    padding: 2px;
-    border-radius: 7px;
-    background: var(--fill);
-  }
-
   .segments button {
-    min-height: 22px;
-    padding: 0 10px;
-    border-radius: 5px;
     background: none;
   }
 
   .segments button[aria-pressed="true"] {
-    background: var(--raised);
-    box-shadow: 0 0 0 0.5px var(--separator), 0 1px 2px var(--shadow);
+    background: var(--fill-strong);
+    font-weight: 600;
   }
 
   .check,
@@ -355,7 +369,7 @@
   }
 
   .check select {
-    margin-left: 6px;
+    margin: 0 4px 0 6px;
     min-height: 24px;
     border: 0;
     background: var(--fill);
@@ -386,14 +400,14 @@
   }
 
   .word {
-    flex: none;
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px 6px 14px;
-    background: var(--window);
-    border-bottom: 1px solid var(--separator);
+    gap: 6px;
+    margin-top: 8px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 20px;
   }
 
   .word input {
@@ -426,8 +440,7 @@
 
   .frame {
     position: relative;
-    flex: 1;
-    min-height: 0;
+    height: 100%;
   }
 
   .area {

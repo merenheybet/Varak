@@ -52,7 +52,7 @@
   }}
 ></div>
 <div
-  class="menu"
+  class="menu glass dense"
   role="menu"
   tabindex="-1"
   bind:this={node}
@@ -95,11 +95,7 @@
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     padding: 5px;
-    border-radius: 10px;
-    background: var(--raised);
-    box-shadow:
-      0 0 0 0.5px var(--separator),
-      0 8px 28px var(--shadow);
+    border-radius: 14px;
   }
 
   button {
@@ -109,7 +105,7 @@
     width: 100%;
     min-height: 24px;
     padding: 0 10px;
-    border-radius: 5px;
+    border-radius: 9px;
     background: none;
   }
 

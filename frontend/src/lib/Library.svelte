@@ -145,6 +145,8 @@
     flex-direction: column;
     min-height: 0;
     overflow-y: auto;
+    margin: 0 var(--gap) var(--gap);
+    border-radius: var(--panel);
     background: var(--content);
   }
 
@@ -173,8 +175,9 @@
   }
 
   table {
-    width: 100%;
-    border-collapse: collapse;
+    width: calc(100% - 16px);
+    margin: 0 8px 8px;
+    border-spacing: 0;
   }
 
   thead {
@@ -205,12 +208,20 @@
     font-variant-numeric: tabular-nums;
   }
 
-  tbody tr:nth-child(even) {
+  tbody tr:nth-child(even) td {
     background: color-mix(in srgb, var(--fill) 50%, transparent);
   }
 
-  tbody tr:hover {
+  tbody tr:hover td {
     background: var(--fill);
+  }
+
+  td:first-child {
+    border-radius: var(--radius) 0 0 var(--radius);
+  }
+
+  td:last-child {
+    border-radius: 0 var(--radius) var(--radius) 0;
   }
 
   /* Takes the room that is left, and shortens long names. */

@@ -4,6 +4,8 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Menu from "./Menu.svelte";
 
+  /** True if the sidebar stands next to the toolbar, below the window's own buttons. */
+  let { beside }: { beside: boolean } = $props();
   let menu = $state<{ x: number; y: number; right: boolean } | null>(null);
   const ready = $derived(!!editor.doc && !editor.doc.prepare);
   const busy = $derived(
@@ -31,21 +33,23 @@
 </script>
 
 <!-- The empty parts move the window, as people expect from a title bar. -->
-<header data-tauri-drag-region>
+<header class={{ beside }} data-tauri-drag-region>
   {#if editor.doc}
-    <button class="plain" aria-label="All files" title={tip("library")} onclick={commands.library.run}>
-      <Icon name="back" />
-    </button>
-    {#if ready}
-      <button
-        class="plain"
-        aria-label={item("sidebar").title}
-        aria-pressed={editor.sidebar && !editor.narrow}
-        disabled={editor.narrow}
-        title={editor.narrow ? "The window is too narrow for the sidebar" : tip("sidebar")}
-        onclick={commands.sidebar.run}><Icon name="sidebar" /></button
-      >
-    {/if}
+    <div class="capsule glass">
+      <button class="plain" aria-label="All files" title={tip("library")} onclick={commands.library.run}>
+        <Icon name="back" />
+      </button>
+      {#if ready}
+        <button
+          class="plain"
+          aria-label={item("sidebar").title}
+          aria-pressed={editor.sidebar && !editor.narrow}
+          disabled={editor.narrow}
+          title={editor.narrow ? "The window is too narrow for the sidebar" : tip("sidebar")}
+          onclick={commands.sidebar.run}><Icon name="sidebar" /></button
+        >
+      {/if}
+    </div>
   {/if}
   <div class="title" data-tauri-drag-region>
     {#if editor.doc}
@@ -58,14 +62,18 @@
       <small>{editor.docs.length === 1 ? "1 document" : `${editor.docs.length} documents`}</small>
     {/if}
   </div>
-  <button class="plain" aria-label="Open" title={tip("open")} onclick={commands.open.run}>
-    <Icon name="plus" />
-  </button>
-  {#if ready}
-    <button class="plain" aria-label="Export" title={tip("export")} onclick={commands.export.run}>
-      <Icon name="export" />
+  <div class="capsule glass">
+    <button class="plain" aria-label="Open" title={tip("open")} onclick={commands.open.run}>
+      <Icon name="plus" />
     </button>
-    <div class="group" role="group" aria-label="Panels">
+    {#if ready}
+      <button class="plain" aria-label="Export" title={tip("export")} onclick={commands.export.run}>
+        <Icon name="export" />
+      </button>
+    {/if}
+  </div>
+  {#if ready}
+    <div class="capsule glass" role="group" aria-label="Panels">
       {#each panels as [name, icon] (name)}
         <button
           class="plain"
@@ -77,16 +85,18 @@
       {/each}
     </div>
   {/if}
-  <button
-    class="plain"
-    aria-label="More"
-    aria-haspopup="menu"
-    title="More"
-    onclick={(event) => {
-      const box = event.currentTarget.getBoundingClientRect();
-      menu = { x: box.right, y: box.bottom + 4, right: true };
-    }}><Icon name="more" /></button
-  >
+  <div class="capsule glass">
+    <button
+      class="plain"
+      aria-label="More"
+      aria-haspopup="menu"
+      title="More"
+      onclick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        menu = { x: box.right, y: box.bottom + 4, right: true };
+      }}><Icon name="more" /></button
+    >
+  </div>
 </header>
 {#if menu}<Menu items={more} at={menu} close={() => (menu = null)} />{/if}
 
@@ -94,15 +104,15 @@
   header {
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 48px;
+    gap: 8px;
+    flex: none;
+    height: 52px;
     padding: 0 10px;
-    border-bottom: 1px solid var(--separator);
   }
 
   /* Room for the window's own buttons. */
-  :global(.mac-window) header {
-    padding-left: 84px;
+  :global(.mac-window:not(.full-screen)) header:not(.beside) {
+    padding-left: 88px;
   }
 
   button {
@@ -125,13 +135,5 @@
 
   strong {
     font-weight: 700;
-  }
-
-  .group {
-    display: flex;
-    margin: 0 4px;
-    padding: 0 4px;
-    border: solid var(--separator);
-    border-width: 0 1px;
   }
 </style>

@@ -324,8 +324,12 @@
     border-bottom: 1px solid var(--separator);
   }
 
+  .page:last-child {
+    border: 0;
+  }
+
   h2 {
-    margin: 0 0 6px 52px;
+    margin: 0 0 6px 60px;
     font-size: 11px;
     line-height: 20px;
     font-weight: 600;
@@ -343,8 +347,8 @@
   h2 input {
     width: 70px;
     padding: 0 4px;
-    border: 1px solid var(--accent);
-    border-radius: 3px;
+    border: 1px solid var(--accent-ink);
+    border-radius: 5px;
     font-size: 12px;
   }
 
@@ -369,14 +373,21 @@
   }
 
   .status {
-    margin: 12px 24px 12px 52px;
+    margin: 12px 24px 12px 60px;
     color: var(--secondary);
   }
 
+  /* Not a grid: WebKit keeps the height of its rows when text wraps in a narrower pane. */
   .row {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
+    display: flex;
     gap: 12px;
+    margin: 0 8px;
+    border-radius: 6px;
+  }
+
+  .row > :last-child {
+    flex: 1;
+    min-width: 0;
   }
 
   .row:hover {
@@ -384,6 +395,8 @@
   }
 
   .number {
+    flex: none;
+    width: 40px;
     text-align: right;
     color: var(--secondary);
     font-size: calc(12px * var(--scale, 1));
@@ -418,8 +431,8 @@
     resize: none;
     field-sizing: content;
     background: var(--field);
-    box-shadow: inset 0 0 0 1px var(--accent);
-    border-radius: 3px;
+    box-shadow: inset 0 0 0 1.5px var(--accent-ink);
+    border-radius: 6px;
   }
 
   .reading section {

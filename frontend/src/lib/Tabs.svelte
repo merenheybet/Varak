@@ -38,9 +38,12 @@
 <style>
   .tabs {
     display: flex;
-    gap: 4px;
-    padding: 5px 10px;
-    border-bottom: 1px solid var(--separator);
+    flex: none;
+    gap: 2px;
+    margin: 0 var(--gap) var(--gap);
+    padding: 2px;
+    border-radius: var(--capsule);
+    background: var(--fill);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -53,7 +56,7 @@
     min-width: 120px;
     height: 26px;
     padding: 0 4px;
-    border-radius: 13px;
+    border-radius: var(--capsule);
     color: var(--secondary);
   }
 
@@ -63,7 +66,8 @@
 
   .active,
   .active:hover {
-    background: var(--fill-strong);
+    background: var(--raised);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
     color: var(--label);
   }
 

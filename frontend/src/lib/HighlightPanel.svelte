@@ -95,9 +95,8 @@
     flex: none;
     display: flex;
     align-items: center;
-    height: 36px;
-    padding: 0 4px 0 14px;
-    border-bottom: 1px solid var(--separator);
+    height: 44px;
+    padding: 0 8px 0 16px;
   }
 
   h2 {
@@ -135,7 +134,7 @@
 
   li {
     padding: 10px;
-    border-radius: 8px;
+    border-radius: var(--card);
     background: var(--content);
     box-shadow: 0 0 0 0.5px var(--separator);
   }

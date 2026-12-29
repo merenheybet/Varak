@@ -141,9 +141,8 @@
     flex: none;
     display: flex;
     align-items: center;
-    height: 36px;
-    padding: 0 4px 0 14px;
-    border-bottom: 1px solid var(--separator);
+    height: 44px;
+    padding: 0 8px 0 16px;
   }
 
   h2 {
@@ -173,7 +172,7 @@
     max-width: 90%;
     margin-left: auto;
     padding: 7px 12px;
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--fill-strong);
   }
 
@@ -200,8 +199,7 @@
 
   form {
     flex: none;
-    padding: 10px 14px 14px;
-    border-top: 1px solid var(--separator);
+    padding: 8px 12px 12px;
   }
 
   .about {
@@ -234,6 +232,7 @@
     display: block;
     width: 100%;
     max-height: 160px;
+    border-radius: var(--card);
     resize: none;
     field-sizing: content;
   }

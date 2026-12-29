@@ -6,6 +6,8 @@
   import ScanPage from "./ScanPage.svelte";
   import { boxOf } from "./text";
 
+  /** The controls float over this much of the upper edge. */
+  const TOP = 50;
   let area: HTMLElement;
   let room = $state(600);
   let zoom = $state(1);
@@ -38,14 +40,14 @@
       if (!sheet || editor.target !== target) return;
       const found = editor.pages.get(page)?.lines.find((l) => l.id === line);
       if (!found) {
-        area.scrollTo({ top: sheet.offsetTop - 12 });
+        area.scrollTo({ top: sheet.offsetTop - TOP });
         return;
       }
       const box = boxOf((found.words[word] ?? found).polygon);
       const top = sheet.offsetTop + box.top * sheet.offsetHeight;
       const left = sheet.offsetLeft + box.left * sheet.offsetWidth;
       const seen =
-        top > area.scrollTop + 30 && top < area.scrollTop + area.clientHeight - 60;
+        top > area.scrollTop + TOP + 20 && top < area.scrollTop + area.clientHeight - 60;
       if (!seen)
         area.scrollTo({ top: top - area.clientHeight / 2, behavior: "smooth" });
       if (left < area.scrollLeft || left > area.scrollLeft + area.clientWidth - 80)
@@ -56,8 +58,7 @@
 </script>
 
 <section aria-label="Scan">
-  <div class="tools">
-    <h2>Scan</h2>
+  <div class="tools capsule glass" role="group" aria-label="Size of the scan">
     <button class="plain" onclick={() => setZoom(zoom / 1.25)} aria-label="Zoom out" title="Zoom Out">
       <Icon name="minus" size={14} />
     </button>
@@ -81,26 +82,18 @@
 
 <style>
   section {
-    display: flex;
-    flex-direction: column;
+    position: relative;
     height: 100%;
     min-width: 0;
+    border-radius: var(--panel);
+    overflow: hidden;
   }
 
   .tools {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 36px;
-    padding: 0 8px 0 14px;
-    border-bottom: 1px solid var(--separator);
-  }
-
-  h2 {
-    flex: 1;
-    font-size: 11px;
-    line-height: 14px;
-    color: var(--secondary);
+    position: absolute;
+    top: 9px;
+    right: 12px;
+    z-index: 4;
   }
 
   .value {
@@ -110,9 +103,9 @@
 
   .area {
     position: relative;
-    flex: 1;
+    height: 100%;
     overflow: auto;
-    padding: 14px 16px;
+    padding: 50px 16px 14px;
     background: var(--desk);
   }
 </style>

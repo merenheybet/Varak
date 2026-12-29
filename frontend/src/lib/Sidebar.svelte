@@ -25,7 +25,9 @@
   });
 </script>
 
-<nav aria-label="Pages">
+<nav class="glass" aria-label="Pages">
+  <!-- The window's own buttons are here. -->
+  <div class="space" data-tauri-drag-region></div>
   <div class="head">
     <h2>Pages</h2>
     <button
@@ -77,8 +79,14 @@
     flex-direction: column;
     width: 176px;
     min-height: 0;
-    background: var(--sidebar);
-    border-right: 1px solid var(--separator);
+    margin: var(--gap) 0 var(--gap) var(--gap);
+    border-radius: var(--panel);
+    overflow: hidden;
+  }
+
+  :global(.mac-window:not(.full-screen)) .space {
+    flex: none;
+    height: 40px;
   }
 
   .head {
@@ -142,6 +150,7 @@
     flex-direction: column;
     gap: 5px;
     padding: 8px;
+    border-radius: 10px;
   }
 
   .active,

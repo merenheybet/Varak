@@ -90,9 +90,8 @@
     flex: none;
     display: flex;
     align-items: center;
-    height: 36px;
-    padding: 0 4px 0 14px;
-    border-bottom: 1px solid var(--separator);
+    height: 44px;
+    padding: 0 8px 0 16px;
   }
 
   h2 {

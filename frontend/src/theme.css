@@ -5,10 +5,10 @@
   color-scheme: light dark;
 
   /* Layers, from back to front */
-  --window: #f5f5f7;
-  --sidebar: #f0f0f3;
+  --window: #ececef;
+  --sidebar: #f7f7f9;
   --content: #ffffff;
-  --desk: #e4e4e8;
+  --desk: #dedee3;
   --raised: #ffffff;
   /* Controls */
   --fill: rgb(0 0 0 / 6%);
@@ -21,17 +21,23 @@
   --separator: rgb(0 0 0 / 11%);
   /* The accent colour is the one chosen in System Settings, where that is known. */
   --accent: #0070e0;
-  --on-accent: #ffffff;
+  /* Dark on light accent colours such as yellow, otherwise white. */
+  --on-accent: oklch(from var(--accent) clamp(0, (0.8 - l) * 1000, 1) 0 0);
+  /* The same colour for symbols and thin lines, dark enough to be seen on white. */
+  --accent-ink: oklch(from var(--accent) min(l, 0.56) c h);
   --danger: #d70015;
   --success: #1c7a32;
   --shadow: rgb(0 0 0 / 22%);
+  /* Controls that float over the scan and the text. See .glass below. */
+  --glass: rgb(255 255 255 / 78%);
+  --glass-edge: rgb(0 0 0 / 9%);
 
   /* Meanings in the text. Each has a form as well, never only a colour. */
-  --pointer: rgb(0 112 224 / 18%);
+  --pointer: color-mix(in srgb, var(--accent) 24%, transparent);
   --checked: #ffe14d;
   --checked-line: #9a5b00;
   --doubt-line: #c9331a;
-  --edited: #0062c4;
+  --edited: var(--accent-ink);
   --added: #d3f2d8;
   --removed: #fbd9d6;
   --found: #ffe28a;
@@ -43,7 +49,12 @@
   --blue: #b5ddfb;
   --purple: #dcc8f7;
 
-  --radius: 6px;
+  /* Shapes. Corners inside each other share a centre, so inner ones are smaller. */
+  --radius: 8px;
+  --card: 12px;
+  --panel: 16px;
+  --capsule: 100px;
+  --gap: 8px;
   --control: 28px;
 
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
@@ -57,10 +68,10 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --window: #28282a;
-    --sidebar: #232325;
-    --content: #1e1e1f;
-    --desk: #161617;
+    --window: #1a1a1c;
+    --sidebar: #28282b;
+    --content: #232325;
+    --desk: #2c2c2f;
     --raised: #323234;
     --fill: rgb(255 255 255 / 8%);
     --fill-strong: rgb(255 255 255 / 15%);
@@ -72,12 +83,14 @@
     --accent: #0a7aff;
     --danger: #ff6961;
     --success: #4cd964;
+    --accent-ink: oklch(from var(--accent) max(l, 0.72) c h);
     --shadow: rgb(0 0 0 / 60%);
-    --pointer: rgb(64 156 255 / 32%);
+    --glass: rgb(62 62 66 / 80%);
+    --glass-edge: rgb(255 255 255 / 14%);
+    --pointer: color-mix(in srgb, var(--accent) 34%, transparent);
     --checked: #7a6000;
     --checked-line: #ffd60a;
     --doubt-line: #ff8a70;
-    --edited: #6cb4ff;
     --added: rgb(48 209 88 / 30%);
     --removed: rgb(255 69 58 / 32%);
     --found: rgb(255 214 10 / 38%);
@@ -95,6 +108,53 @@
   :root {
     --accent: -apple-system-control-accent;
   }
+}
+
+/* Liquid Glass, drawn by macOS itself. Only the Mac window allows it, and only for things
+   that float. Elsewhere, and with less transparency, it is a plain surface. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    0 2px 10px rgb(0 0 0 / 8%);
+}
+@supports (-apple-visual-effect: -apple-system-glass-material) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .glass {
+      background: transparent;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: none;
+      -apple-visual-effect: -apple-system-glass-material;
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* For small windows full of controls, which often cover text. */
+.glass.dense {
+  background: color-mix(in srgb, var(--raised) 72%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass.dense {
+    background: var(--raised);
+  }
+}
+
+/* A row of controls in one capsule */
+.capsule {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--capsule);
 }
 
 @media (prefers-contrast: more) {
@@ -178,7 +238,7 @@ button {
   min-height: var(--control);
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--capsule);
   background: var(--fill);
   white-space: nowrap;
 }
@@ -215,7 +275,7 @@ button.plain:hover:not(:disabled) {
 }
 button.plain[aria-pressed="true"] {
   background: var(--fill-strong);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 button.danger {
   color: var(--danger);
@@ -231,10 +291,15 @@ select {
   background: var(--field);
 }
 textarea {
-  padding: 6px 8px;
+  padding: 6px 10px;
 }
 select {
-  padding-right: 4px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--capsule);
+}
+input[type="search"] {
+  border-radius: var(--capsule);
+  padding: 0 12px;
 }
 input::placeholder,
 textarea::placeholder {
@@ -264,7 +329,7 @@ dialog {
   max-height: calc(100vh - 40px);
   padding: 20px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--raised);
   color: var(--label);
   box-shadow:
@@ -281,9 +346,9 @@ dialog h2 {
 }
 dialog fieldset {
   margin: 0 0 14px;
-  padding: 12px;
+  padding: 12px 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--card);
   background: var(--fill);
 }
 /* Floating, because browsers would draw it across the upper edge of the box. */
@@ -310,8 +375,8 @@ dialog fieldset > * + label {
   min-width: 76px;
 }
 .warn {
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 8px 12px;
+  border-radius: var(--card);
   background: var(--orange);
 }
 

@@ -104,7 +104,7 @@
     max-height: 340px;
     overflow-y: auto;
     border: 1px solid var(--separator);
-    border-radius: 6px;
+    border-radius: var(--card);
     background: var(--content);
   }
 

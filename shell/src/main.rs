@@ -2,6 +2,8 @@
 // find it. Everything about documents happens in the backend.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod look;
 mod menu;
 
 use std::error::Error;
@@ -134,9 +136,29 @@ fn main() {
             #[cfg(target_os = "macos")]
             let window = window
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true)
-                .traffic_light_position(tauri::LogicalPosition::new(18.0, 24.0));
-            window.build()?;
+                .hidden_title(true);
+            let window = window.build()?;
+            #[cfg(target_os = "macos")]
+            {
+                look::follow_system(&window)?;
+                let same = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Resized(_) = event {
+                        look::resized(&same);
+                    }
+                });
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = window;
+            // Which parts of the system's look the page can use, for looking into problems.
+            #[cfg(target_os = "macos")]
+            if std::env::var_os("OCRLLM_DEBUG").is_some() {
+                let view = app.get_webview_window("main").unwrap();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(4));
+                    let _ = view.eval_with_callback(look::REPORT, |x| eprintln!("look {x}"));
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

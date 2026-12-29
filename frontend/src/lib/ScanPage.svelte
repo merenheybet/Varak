@@ -113,6 +113,7 @@
     margin: 0 auto 14px;
     background: #fff;
     box-shadow: 0 0 0 0.5px rgb(0 0 0 / 20%), 0 2px 6px rgb(0 0 0 / 16%);
+    border-radius: 4px;
     cursor: pointer;
   }
 
@@ -127,6 +128,7 @@
     display: block;
     width: 100%;
     height: 100%;
+    border-radius: inherit;
   }
 
   .checked,
@@ -146,17 +148,19 @@
   }
 
   .shade {
+    border-radius: 3px;
     background: var(--shade);
   }
 
   .line {
-    background: rgb(0 112 224 / 8%);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
 
   /* Soft edges, because the position within the line is an estimate. */
   .word {
-    background: rgb(0 112 224 / 26%);
+    background: color-mix(in srgb, var(--accent) 38%, transparent);
     border-radius: 4px;
-    box-shadow: 0 0 6px 3px rgb(0 112 224 / 26%);
+    box-shadow: 0 0 6px 3px color-mix(in srgb, var(--accent) 38%, transparent);
   }
 </style>

@@ -36,7 +36,7 @@
     max-width: 104px;
     max-height: 160px;
     background: #fff;
-    border-radius: 2px;
+    border-radius: 4px;
     box-shadow: 0 0 0 0.5px rgb(0 0 0 / 25%), 0 1px 3px rgb(0 0 0 / 18%);
     overflow: hidden;
   }

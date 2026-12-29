@@ -22,6 +22,10 @@
   let share = $state(50);
   let panes = $state<HTMLElement>();
   let width = $state(innerWidth);
+  /** The sidebar takes the whole height of the window, next to everything else. */
+  const beside = $derived(
+    !!editor.doc && !editor.doc.prepare && editor.sidebar && !editor.narrow,
+  );
   // Below this, the pages list would leave too little room for scan and text.
   $effect(() => {
     editor.narrow = width < (editor.panel ? 1180 : 860);
@@ -87,49 +91,51 @@
 />
 
 <div class="app">
-  <Toolbar />
-  <Tabs />
-  {#if !editor.doc}
-    <Library />
-  {:else if editor.doc.prepare}
-    <Preparing doc={editor.doc} />
-  {:else}
-    <main>
-      {#if editor.sidebar && !editor.narrow}<Sidebar />{/if}
-      <div class={["panes", editor.panes]} bind:this={panes} style:--share="{share}%">
-        {#if editor.panes !== "text"}<ScanPane />{/if}
-        {#if editor.panes === "both"}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-          <div
-            class="divider"
-            role="separator"
-            aria-label="Width of the scan"
-            aria-orientation="vertical"
-            aria-valuenow={Math.round(share)}
-            tabindex="0"
-            onpointerdown={resize}
-            ondblclick={() => (share = 50)}
-            onkeydown={(event) => {
-              if (event.key === "ArrowLeft") share = Math.max(25, share - 2);
-              if (event.key === "ArrowRight") share = Math.min(75, share + 2);
-            }}
-          ></div>
-        {/if}
-        {#if editor.panes !== "scan"}<TextPane />{/if}
-      </div>
-      {#if editor.panel}
-        <div class="inspector">
-          {#if editor.panel === "chat"}<ChatPanel />
-          {:else if editor.panel === "find"}<FindPanel />
-          {:else}<HighlightPanel />{/if}
+  {#if beside}<Sidebar />{/if}
+  <div class="rest">
+    <Toolbar {beside} />
+    <Tabs />
+    {#if !editor.doc}
+      <Library />
+    {:else if editor.doc.prepare}
+      <Preparing doc={editor.doc} />
+    {:else}
+      <main>
+        <div class={["panes", editor.panes]} bind:this={panes} style:--share="{share}%">
+          {#if editor.panes !== "text"}<ScanPane />{/if}
+          {#if editor.panes === "both"}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+            <div
+              class="divider"
+              role="separator"
+              aria-label="Width of the scan"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(share)}
+              tabindex="0"
+              onpointerdown={resize}
+              ondblclick={() => (share = 50)}
+              onkeydown={(event) => {
+                if (event.key === "ArrowLeft") share = Math.max(25, share - 2);
+                if (event.key === "ArrowRight") share = Math.min(75, share + 2);
+              }}
+            ></div>
+          {/if}
+          {#if editor.panes !== "scan"}<TextPane />{/if}
         </div>
-      {/if}
-    </main>
-  {/if}
+        {#if editor.panel}
+          <div class="inspector glass">
+            {#if editor.panel === "chat"}<ChatPanel />
+            {:else if editor.panel === "find"}<FindPanel />
+            {:else}<HighlightPanel />{/if}
+          </div>
+        {/if}
+      </main>
+    {/if}
+  </div>
   {#if !editor.connected}
     <div class="notice bad" role="alert">The connection to the backend was lost. Trying again…</div>
   {:else if editor.notice}
-    <div class="notice" role="status">{editor.notice}</div>
+    <div class="notice glass dense" role="status">{editor.notice}</div>
   {/if}
   {#if dragging}<div class="drop">Drop to open</div>{/if}
 </div>
@@ -152,14 +158,22 @@
 <style>
   .app {
     display: flex;
-    flex-direction: column;
     height: 100%;
+  }
+
+  .rest {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 
   main {
     flex: 1;
     display: flex;
+    gap: var(--gap);
     min-height: 0;
+    padding: 0 var(--gap) var(--gap);
   }
 
   .panes {
@@ -172,30 +186,39 @@
   }
 
   .panes.both {
-    grid-template-columns: minmax(0, var(--share)) 1px minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--share)) var(--gap) minmax(0, 1fr);
   }
 
-  /* One point wide, but easier to catch than that. */
+  /* The gap between the panes, with a handle that shows when it is needed. */
   .divider {
     position: relative;
-    z-index: 2;
-    background: var(--separator);
     touch-action: none;
+    cursor: col-resize;
   }
 
   .divider::after {
     content: "";
     position: absolute;
-    inset: 0 -4px;
-    cursor: col-resize;
+    top: calc(50% - 18px);
+    left: 2px;
+    width: 4px;
+    height: 36px;
+    border-radius: 2px;
+    background: var(--tertiary);
+    opacity: 0;
+  }
+
+  .divider:hover::after,
+  .divider:focus-visible::after {
+    opacity: 1;
   }
 
   .inspector {
     flex: none;
     width: 320px;
     min-height: 0;
-    background: var(--window);
-    border-left: 1px solid var(--separator);
+    border-radius: var(--panel);
+    overflow: hidden;
   }
 
   .notice {
@@ -205,12 +228,8 @@
     z-index: 20;
     max-width: min(560px, 90vw);
     transform: translateX(-50%);
-    padding: 9px 16px;
-    border-radius: 10px;
-    background: var(--raised);
-    box-shadow:
-      0 0 0 0.5px var(--separator),
-      0 8px 28px var(--shadow);
+    padding: 9px 18px;
+    border-radius: 20px;
   }
 
   .bad {
@@ -225,7 +244,7 @@
     display: grid;
     place-items: center;
     border: 3px solid var(--accent);
-    border-radius: 12px;
+    border-radius: var(--panel);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
     font-size: 22px;
     font-weight: 700;

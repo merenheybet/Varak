@@ -46,6 +46,7 @@
 
 <style>
   mark {
+    border-radius: 3px;
     background: var(--shade);
     color: inherit;
   }
@@ -71,7 +72,8 @@
   span[data-word]:global(.hit) {
     background: var(--pointer);
     border-radius: 3px;
-    box-shadow: 0 0 0 2px var(--pointer);
+    /* A thin frame, because a yellow accent alone would look like a highlight. */
+    box-shadow: 0 0 0 1.5px var(--accent-ink);
   }
 
   /* After the one above, so that it stays when the pointer is on this word. */

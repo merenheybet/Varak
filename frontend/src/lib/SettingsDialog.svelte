@@ -137,7 +137,7 @@
     gap: 10px;
     margin-top: 14px;
     padding: 14px;
-    border-radius: 8px;
+    border-radius: var(--card);
     background: var(--fill);
   }
 
