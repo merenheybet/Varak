@@ -1,6 +1,7 @@
 """Models that run somewhere else. Used only when the user has chosen them."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 
 import httpx
 from PIL import Image
@@ -47,6 +48,11 @@ class ServerModel:
 
     def models(self) -> list[str]:
         return [m["id"] for m in self._send("GET", "/v1/models").json()["data"]]
+
+    def pages_at_once(self) -> int:
+        """How many pages the server reads together. Only our own script tells."""
+        offered = self._send("GET", "/v1/models", timeout=5).json()["data"]
+        return max([1, *(int(m.get("pages_at_once") or 1) for m in offered)])
 
     def _payload(self, prompt, image=None, schema=None) -> dict:
         payload = chat_payload(prompt, image, schema)
@@ -143,8 +149,18 @@ def connect(config: dict, transport=None) -> ServerModel:
 class RemoteReader:
     """Reads whole pages for PlacedEngine, which finds the positions on this computer."""
 
-    def __init__(self, config: dict, wanted: str = "qwen-vision", transport=None):
-        """wanted is the model that would read the page on this computer."""
+    def __init__(
+        self,
+        config: dict,
+        wanted: str = "qwen-vision",
+        transport=None,
+        waiting: Callable = nullcontext,
+    ):
+        """wanted is the model that would read the page on this computer.
+
+        waiting() surrounds the wait for an answer, so that other work can go on.
+        """
+        self._waiting = waiting
         self._prompt, self._megapixels = READ_PAGE, MEGAPIXELS
         self._certain = config.get("kind") == "server"
         if wanted.startswith("nuqta") and self._certain:
@@ -167,9 +183,12 @@ class RemoteReader:
 
         if image.width * image.height > self._megapixels * 1_000_000:
             image = fit_megapixels(image, self._megapixels)
-        if self._certain:
-            return lines_of(*self._model.ask_with_certainty(self._prompt, image))
-        return lines_of(self._model.ask(self._prompt, image))
+        with self._waiting():
+            if self._certain:
+                answer = self._model.ask_with_certainty(self._prompt, image)
+            else:
+                answer = self._model.ask(self._prompt, image), None
+        return lines_of(*answer)
 
     def close(self) -> None:
         self._model.close()

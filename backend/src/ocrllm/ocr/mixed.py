@@ -176,3 +176,22 @@ class AccurateEngine:
         self._stop()
         self._small.close()
         self._large.close()
+
+
+class OutsideEngine(AccurateEngine):
+    """The same with readers on another computer, for several pages at a time."""
+
+    def __init__(self, start: Callable[[str], VisionEngine]):
+        super().__init__(start)
+        self._readers: dict[str, VisionEngine] = {}
+
+    def _load(self, name: str) -> VisionEngine:
+        # They take no memory here, and another page may still be using one.
+        if name not in self._readers:
+            self._readers[name] = self._start(name)
+        return self._readers[name]
+
+    def _stop(self) -> None:
+        for reader in self._readers.values():
+            reader.close()
+        self._readers.clear()

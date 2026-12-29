@@ -153,16 +153,15 @@ def sort_into(
 
 
 _finder: BlockFinder | None = None
-_latest: tuple[Image.Image, list[Block]] | None = None
 
 
 def blocks_of(image: Image.Image) -> list[Block]:
-    """The blocks of this page. The latest page is remembered."""
-    global _finder, _latest
-    if _latest is None or _latest[0] is not image:
+    """The blocks of this page. They are kept with the picture, as they are needed twice."""
+    global _finder
+    if not hasattr(image, "blocks"):
         _finder = _finder or BlockFinder(BLOCKS.fetch()[0])
-        _latest = image, _finder.find(image)
-    return _latest[1]
+        image.blocks = _finder.find(image)
+    return image.blocks
 
 
 def in_order(image: Image.Image, lines: list, script: str) -> list:

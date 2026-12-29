@@ -49,10 +49,15 @@ For every page, the script prints how long it took to take in the picture and to
 text. The package `flash-linear-attention` mainly speeds up the first part, so on a page
 with much text it makes little difference.
 
+With a graphics card, the script reads up to 4 pages in the same steps, and the app sends
+the next ones meanwhile. A single page is not faster, but a book is. If memory runs short,
+the script goes on with smaller groups by itself. `--pages-at-once NUMBER` changes it.
+
 Without a graphics card it works too, but a page can take many minutes.
 
 ## What was tested
 
 On a Mac, with the app connected to it: two Arabic pages came out as accurate as with
-`llama-server` (3.1 and 1.1 % errors), and chat, streaming and the key work. **Not tested:**
+`llama-server` (3.1 and 1.1 % errors), and chat, streaming and the key work. Three
+pages read together gave the same text as one by one, except for one letter. **Not tested:**
 NVIDIA cards, 4 bits and the faster package, for lack of such a computer.

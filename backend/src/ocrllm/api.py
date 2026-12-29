@@ -6,6 +6,7 @@ import os
 import secrets
 import shutil
 import threading
+import time
 from contextlib import asynccontextmanager
 from functools import partial
 from itertools import groupby
@@ -147,6 +148,34 @@ def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
     return page | {"lines": result, "sections": sections(result, page["aspect"])}
 
 
+def _pages_at_once(settings: Settings):
+    """Asks a server how many pages it wants at once, but not before every page."""
+    known: dict[tuple, tuple[float, int]] = {}
+
+    def ask(name: str) -> int:
+        if name != "server":
+            # Cloud services count and limit requests, so they get one after the other.
+            return 1
+        config = settings.private(name)
+        key = config["url"], config["key"]
+        until, count = known.get(key, (0.0, 1))
+        if time.monotonic() > until:
+            try:
+                server = connect(config)
+                try:
+                    together = server.pages_at_once()
+                finally:
+                    server.close()
+                # While the server reads some pages, the next ones are made ready.
+                count = 2 * together if together > 1 else 1
+            except (RemoteError, KeyError, ValueError, TypeError):
+                count = 1
+            known[key] = time.monotonic() + 60, count
+        return count
+
+    return ask
+
+
 def create_app(data: Path, token: str, read=None, models=None, keys=None) -> FastAPI:
     """read, models and keys can replace OCR, language models and keychain, for tests."""
     files, cache = data / "files", data / "cache"
@@ -159,7 +188,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     make_room = process.close_large if process else lambda: None
     models = models or Models(settings, make_room)
     queue = Queue(
-        store, read or process.read, files, events.send, make_way=models.make_way, remote=settings.private
+        store, read or process.read, files, events.send, make_way=models.make_way, remote=settings.private, at_once=_pages_at_once(settings)
     )
     assistant = Assistant(store, models.helper, files, events.send)
 

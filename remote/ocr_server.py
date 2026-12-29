@@ -72,13 +72,13 @@ BYTES = _letters()
 
 
 class Certainty(LogitsProcessor):
-    """Notes how likely each chosen token was. The likeliest one is always chosen."""
+    """Notes how likely each chosen token was, page by page. The likeliest is chosen."""
 
     def __init__(self):
         self.values: list[torch.Tensor] = []
 
     def __call__(self, input_ids, scores):
-        self.values.append(torch.log_softmax(scores.float(), dim=-1).max())
+        self.values.append(torch.log_softmax(scores.float(), dim=-1).amax(dim=-1))
         return scores
 
 
@@ -133,7 +133,7 @@ class Clock(StoppingCriteria):
         speed = (self._count - 1) / writing if writing else 0.0
         return (
             f"taking it in {self._first - self._start:.1f}s, writing {writing:.1f}s"
-            f" ({self._count} tokens, {speed:.0f} per second)"
+            f" ({self._count} steps, {speed:.0f} per second)"
         )
 
 
@@ -163,7 +163,8 @@ class Model:
             )
             self._grammars = xgrammar.GrammarCompiler(info)
 
-    def _inputs(self, messages: list[dict], schema: dict | None):
+    def _prepared(self, messages: list[dict], schema: dict | None) -> tuple[str, list]:
+        """The prompt as the model expects it, and its pictures."""
         images, converted = [], []
         for message in messages:
             content = message["content"]
@@ -183,20 +184,34 @@ class Model:
         text = self._processor.apply_chat_template(
             converted, tokenize=False, add_generation_prompt=True, enable_thinking=False
         )
-        inputs = self._processor(text=[text], images=images or None, return_tensors="pt")
-        return inputs.to(self._model.device)
+        return text, images
 
     def answer(self, request: dict, streamer=None, stop: Stop | None = None) -> dict:
-        wanted = request.get("response_format") or {}
-        schema = (wanted.get("json_schema") or {}).get("schema")
-        inputs = self._inputs(request["messages"], schema)
-        limit = int(request.get("max_tokens") or 4096)
+        return self.answers([request], streamer, stop)[0]
+
+    def answers(self, requests: list[dict], streamer=None, stop: Stop | None = None):
+        """Answers several requests in the same steps. A format only works for one."""
+        schema = format_of(requests[0])
+        texts, images = [], []
+        for request in requests:
+            text, own = self._prepared(request["messages"], schema)
+            texts.append(text)
+            images += own
+        inputs = self._processor(
+            text=texts,
+            images=images or None,
+            return_tensors="pt",
+            padding=len(texts) > 1,
+            # All answers have to begin at the same place.
+            padding_side="left",
+        ).to(self._model.device)
+        limit = max(int(x.get("max_tokens") or 4096) for x in requests)
         steps = LogitsProcessorList()
         if schema and self._grammars:
             compiled = self._grammars.compile_json_schema(json.dumps(schema))
             steps.append(Format(compiled, self._size))
         certainty = Certainty()
-        if request.get("logprobs"):
+        if any(x.get("logprobs") for x in requests):
             steps.append(certainty)
         clock = Clock()
         with torch.inference_mode():
@@ -208,26 +223,34 @@ class Model:
                 stopping_criteria=StoppingCriteriaList([clock, *([stop] if stop else [])]),
                 streamer=streamer,
             )
-        print(clock, flush=True)
-        chosen = output[0, inputs["input_ids"].shape[1] :].tolist()
+        together = f"{len(requests)} pages together: " if len(requests) > 1 else ""
+        print(f"{together}{clock}", flush=True)
+        values = torch.stack(certainty.values, dim=1).tolist() if certainty.values else []
+        start = inputs["input_ids"].shape[1]
+        return [
+            self._choice(request, row[start:].tolist(), values[i] if values else [])
+            for i, (request, row) in enumerate(zip(requests, output))
+        ]
+
+    def _choice(self, request: dict, chosen: list[int], values: list[float]) -> dict:
         special = set(self._tokenizer.all_special_ids)
-        complete = bool(chosen) and chosen[-1] in special
+        # A shorter answer is filled up after its end.
+        end = next((i for i, token in enumerate(chosen) if token in special), None)
+        chosen = chosen[:end]
         text = self._tokenizer.decode(chosen, skip_special_tokens=True)
-        if schema and not self._grammars:
+        if format_of(request) and not self._grammars:
             text = text[text.find("{") : text.rfind("}") + 1]
         result = {
             "index": 0,
             "message": {"role": "assistant", "content": text},
-            "finish_reason": "stop" if complete else "length",
+            "finish_reason": "length" if end is None else "stop",
         }
         if request.get("logprobs"):
-            values = torch.stack(certainty.values).tolist() if certainty.values else []
             pieces = self._tokenizer.convert_ids_to_tokens(chosen)
             result["logprobs"] = {
                 "content": [
                     {"token": piece, "bytes": as_bytes(piece), "logprob": value}
-                    for token, piece, value in zip(chosen, pieces, values)
-                    if token not in special
+                    for piece, value in zip(pieces, values)
                 ]
             }
         return result
@@ -258,6 +281,11 @@ class Model:
             raise problems[0]
 
 
+def format_of(request: dict) -> dict | None:
+    wanted = request.get("response_format") or {}
+    return (wanted.get("json_schema") or {}).get("schema")
+
+
 def as_bytes(piece: str) -> list[int]:
     if all(letter in BYTES for letter in piece):
         return [BYTES[letter] for letter in piece]
@@ -272,11 +300,33 @@ def picture(url: str) -> Image.Image:
     return Image.open(io.BytesIO(base64.b64decode(found[1]))).convert("RGB")
 
 
+class Job:
+    """A request that waits for its turn."""
+
+    def __init__(self, request: dict):
+        self.request = request
+        self.choice: dict | None = None
+        self.problem: Exception | None = None
+
+    @property
+    def done(self) -> bool:
+        return self.choice is not None or self.problem is not None
+
+
 class Models:
     """Loads models when they are needed, and makes room if memory is short."""
 
-    def __init__(self, repos: dict[str, tuple[str, bool]], folder: str | None):
+    def __init__(
+        self,
+        repos: dict[str, tuple[str, bool]],
+        folder: str | None,
+        together: int = 1,
+    ):
+        """together is how many pages are read in the same steps at most."""
         self.repos = repos
+        self.together = together
+        self._waiting: list[Job] = []
+        self._counting = threading.Lock()
         self._folder = folder
         self._loaded: dict[str, Model] = {}
         self.lock = threading.Lock()
@@ -292,6 +342,51 @@ class Models:
                     torch.cuda.empty_cache()
             self._loaded[name] = Model(*self.repos[name], self._folder)
         return self._loaded[name]
+
+    def answer(self, request: dict) -> dict:
+        """Waits for its turn, and then takes along what has gathered meanwhile."""
+        job = Job(request)
+        with self._counting:
+            self._waiting.append(job)
+        with self.lock:
+            if not job.done:
+                with self._counting:
+                    chosen = [job]
+                    if not format_of(request):
+                        chosen += [
+                            other
+                            for other in self._waiting
+                            if other is not job
+                            and other.request.get("model") == request.get("model")
+                            and not format_of(other.request)
+                        ][: self.together - 1]
+                    self._waiting = [x for x in self._waiting if x not in chosen]
+                self._run(chosen)
+        if job.problem:
+            raise job.problem
+        return job.choice
+
+    def _run(self, jobs: list[Job]) -> None:
+        try:
+            model = self.get(jobs[0].request.get("model"))
+            choices = model.answers([job.request for job in jobs])
+            for job, choice in zip(jobs, choices):
+                job.choice = choice
+            return
+        except Exception as problem:
+            if len(jobs) == 1:
+                jobs[0].problem = problem
+                return
+            full = isinstance(problem, torch.OutOfMemoryError)
+        # Outside of the except part, which would keep the memory in use.
+        if full:
+            self.together = max(1, len(jobs) // 2)
+            torch.cuda.empty_cache()
+            print(f"not enough memory, from now on {self.together} at once", flush=True)
+        # In smaller groups, so that one bad request does not spoil the others.
+        half = len(jobs) // 2
+        self._run(jobs[:half])
+        self._run(jobs[half:])
 
     @staticmethod
     def _room() -> bool:
@@ -324,7 +419,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"status": "ok"})
         elif self.path == "/v1/models":
             if self._allowed():
-                names = [{"id": name, "object": "model"} for name in self.models.repos]
+                more = {"object": "model", "pages_at_once": self.models.together}
+                names = [{"id": name} | more for name in self.models.repos]
                 self._json(200, {"object": "list", "data": names})
         else:
             self._json(404, {"error": {"message": "not found"}})
@@ -340,14 +436,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(413, {"error": {"message": "too large"}})
             request = json.loads(self.rfile.read(length))
             start = time.perf_counter()
-            # One request at a time. The graphics card has no room for more.
-            with self.models.lock:
-                model = self.models.get(request.get("model"))
-                if request.get("stream"):
-                    self._stream(model, request)
-                else:
-                    choice = model.answer(request)
-                    self._json(200, {"object": "chat.completion", "choices": [choice]})
+            if request.get("stream"):
+                with self.models.lock:
+                    self._stream(self.models.get(request.get("model")), request)
+            else:
+                choice = self.models.answer(request)
+                self._json(200, {"object": "chat.completion", "choices": [choice]})
             print(f"answered in {time.perf_counter() - start:.1f}s", flush=True)
         except (BrokenPipeError, ConnectionResetError):
             print("the app did not wait for the answer", flush=True)
@@ -395,6 +489,11 @@ def main() -> None:
     parser.add_argument("--general", help="another model for everything but Arabic")
     parser.add_argument("--no-arabic", action="store_true", help="leave out Nuqta")
     parser.add_argument("--no-packing", action="store_true", help="never use 4 bits")
+    parser.add_argument(
+        "--pages-at-once",
+        type=int,
+        help="how many pages are read together. Default: 4 with a graphics card",
+    )
     parser.add_argument("--folder", help="where to keep the downloaded models")
     choice = parser.parse_args()
 
@@ -407,13 +506,15 @@ def main() -> None:
     if not xgrammar:
         print("xgrammar is missing, so chat requests may be misunderstood more often.")
 
-    Handler.models = Models(repos, choice.folder)
+    together = choice.pages_at_once or (4 if device() == "cuda" else 1)
+    Handler.models = Models(repos, choice.folder, max(1, together))
     Handler.key = choice.key or secrets.token_urlsafe(18)
     server = ThreadingHTTPServer((choice.host, choice.port), Handler)
     server.daemon_threads = True
     local = choice.host in ("127.0.0.1", "localhost")
     shown = "127.0.0.1" if local else own_address()
     print(f"Uses: {device()}, models: {', '.join(repos)}")
+    print(f"Pages at once: {Handler.models.together}")
     print(f"Address: http://{shown}:{choice.port}")
     print(f"Key:     {Handler.key}")
     # Downloaded and loaded now, so that a problem shows at the start and not at the
