@@ -276,6 +276,33 @@ def test_fix_selection_reads_the_scan(client, document, models):
     assert answer["proposal"]["replacement"] == "Gallough and Callough"
 
 
+def test_fix_selection_reads_the_line_above_for_a_split_word(
+    client, document, models, monkeypatch
+):
+    first, second = client.get(f"{document}/pages/1").json()["lines"]
+    for line, text in ((first, "ausgegeben"), (second, "werden. Denn")):
+        edit = {"text": text, "expected": line["text"]}
+        assert client.patch(f"/api/v1/lines/{line['id']}", json=edit).status_code == 200
+    scan = {"ausgegeben": "ausgegeben wer-", "werden. Denn": "den. Denn"}
+    think = models.ask
+
+    def look(prompt, image=None, schema=None):
+        if image is None:
+            return think(prompt, image, schema)
+        return json.dumps({"text": next(v for k, v in scan.items() if k in prompt)})
+
+    monkeypatch.setattr(models, "ask", look)
+    models.plan = {"action": "fix_selection"}
+    for line, text, word in (
+        (first, "ausgegeben", "ausgegeben"),
+        (second, "werden. Denn", "Denn"),
+    ):
+        start = text.index(word)
+        anchor = {"line": line["id"], "start": start, "end": start + len(word)}
+        answer = ask(client, document, "fix this", anchor=anchor | {"found": word})
+        assert answer["proposal"] is None and "matches what is written" in answer["text"]
+
+
 def test_other_answers(client, document, models):
     models.plan = {"action": "fix_selection"}
     assert ask(client, document, "fix this")["text"] == "Hello."

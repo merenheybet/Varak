@@ -13,6 +13,7 @@ from ocrllm.ocr.images import load_page
 from ocrllm.ocr.straight import turn
 from ocrllm.remote import RemoteError, flat_schema
 from ocrllm.search import as_place, find_in, replacements
+from ocrllm.splits import keep_whole
 from ocrllm.store import Conflict, Missing, Store
 
 ACTIONS = (
@@ -454,12 +455,28 @@ class Assistant:
 
     def _fix(self, model, document, anchor, auto, reply) -> None:
         line = self._store.line(anchor["line"])
-        source = self._store.document(document)
-        angle = self._store.page(document, line["page"])["angle"]
-        page = turn(load_page(self._files / source["file"], line["page"]), angle)
-        prompt = LINE_PROMPT + json.dumps(line["text"], ensure_ascii=False)
-        answer = model.ask(prompt, crop(page, line["polygon"]), LINE_SCHEMA)
-        new = " ".join(json.loads(answer)["text"].split())
+        lines = self._store.text_lines(document)
+        place = next((i for i, x in enumerate(lines) if x["id"] == line["id"]), None)
+
+        def beside(step: int) -> dict | None:
+            """The line before or after this one, also on the next page."""
+            if place is None or not 0 <= place + step < len(lines):
+                return None
+            found = lines[place + step]
+            return found if abs(found["page"] - line["page"]) <= 1 else None
+
+        def read(which: dict | None) -> str:
+            return self._read_line(model, document, which) if which else ""
+
+        before, after = beside(-1), beside(1)
+        new = keep_whole(
+            line["text"],
+            read(line),
+            before["text"] if before else "",
+            after["text"] if after else "",
+            lambda: read(before),
+            lambda: read(after),
+        )
         if not new or new == line["text"]:
             text = (
                 f"I compared line {self._number(line)} with the scan, and"
@@ -471,6 +488,15 @@ class Assistant:
         whole = {"start": 0, "end": len(line["text"])}
         text = f"I read line {self._number(line)} on the scan again and would change it:"
         self._propose(document, [self._place(whole, line)], new, auto, reply, text)
+
+    def _read_line(self, model, document: str, line: dict) -> str:
+        """Reads one line on the scan again."""
+        source = self._store.document(document)
+        angle = self._store.page(document, line["page"])["angle"]
+        page = turn(load_page(self._files / source["file"], line["page"]), angle)
+        prompt = LINE_PROMPT + json.dumps(line["text"], ensure_ascii=False)
+        answer = model.ask(prompt, crop(page, line["polygon"]), LINE_SCHEMA)
+        return " ".join(json.loads(answer)["text"].split())
 
     def _number(self, line: dict) -> int:
         lines = self._store.lines(line["page_id"])
