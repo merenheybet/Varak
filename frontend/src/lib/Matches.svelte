@@ -103,9 +103,9 @@
     padding: 0;
     max-height: 340px;
     overflow-y: auto;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--separator);
     border-radius: 6px;
-    background: var(--paper);
+    background: var(--content);
   }
 
   li {
@@ -115,18 +115,21 @@
   }
 
   li + li {
-    border-top: 1px solid var(--soft);
+    border-top: 1px solid var(--separator);
   }
 
   .note {
     padding: 6px 8px;
     font-size: 12px;
-    color: var(--muted);
-    background: var(--soft);
+    color: var(--secondary);
+    background: var(--fill);
   }
 
-  button {
+  button.plain {
+    display: block;
     flex: 1;
+    padding: 6px 8px;
+    white-space: normal;
     min-width: 0;
     text-align: start;
     border-radius: 0;
@@ -134,7 +137,7 @@
 
   small {
     display: block;
-    color: var(--muted);
+    color: var(--secondary);
   }
 
   bdi {
@@ -151,6 +154,6 @@
   }
 
   mark {
-    background: var(--mark);
+    background: var(--found);
   }
 </style>

@@ -43,6 +43,11 @@ Nothing is sent anywhere. Set `OCRLLM_DATA` to use another folder.
 (cd frontend && npm test && npm run check)
 ```
 
+## Design
+
+The interface follows Apple's guidelines for the Mac. Every decision and its alternatives:
+[docs/design/2026-12-30-apple-ui.md](docs/design/2026-12-30-apple-ui.md)
+
 ## Results
 
 - [OCR + LLM compared with a single LLM pass](docs/results/ocr-llm-vs-llm-only.md)

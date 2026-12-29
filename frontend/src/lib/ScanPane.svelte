@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { editor } from "./editor.svelte";
+  import Icon from "./Icon.svelte";
   import { pageInView } from "./near";
   import ScanPage from "./ScanPage.svelte";
   import { boxOf } from "./text";
@@ -56,12 +57,16 @@
 
 <section aria-label="Scan">
   <div class="tools">
-    <button class="plain" onclick={() => setZoom(zoom / 1.25)} aria-label="Zoom out">−</button>
-    <button class="plain" onclick={() => setZoom(1)} title="Fit to width">
+    <h2>Scan</h2>
+    <button class="plain" onclick={() => setZoom(zoom / 1.25)} aria-label="Zoom out" title="Zoom Out">
+      <Icon name="minus" size={14} />
+    </button>
+    <button class="plain value" onclick={() => setZoom(1)} title="Fit to Width">
       {Math.round(zoom * 100)}%
     </button>
-    <button class="plain" onclick={() => setZoom(zoom * 1.25)} aria-label="Zoom in">+</button>
-    <span>Page {editor.page} of {editor.doc?.pages.length ?? 0}</span>
+    <button class="plain" onclick={() => setZoom(zoom * 1.25)} aria-label="Zoom in" title="Zoom In">
+      <Icon name="plus" size={14} />
+    </button>
   </div>
   <div class="area" data-scroll bind:this={area} bind:clientWidth={room} onscroll={scrolled}>
     {#if editor.doc}
@@ -83,25 +88,31 @@
   }
 
   .tools {
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 2px;
     height: 36px;
-    padding: 0 8px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--rule);
+    padding: 0 8px 0 14px;
+    border-bottom: 1px solid var(--separator);
   }
 
-  .tools span {
-    margin-left: auto;
-    color: var(--muted);
+  h2 {
+    flex: 1;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--secondary);
+  }
+
+  .value {
+    min-width: 48px;
+    font-variant-numeric: tabular-nums;
   }
 
   .area {
     position: relative;
     flex: 1;
     overflow: auto;
-    padding: 12px 16px;
-    background: var(--scan-back);
+    padding: 14px 16px;
+    background: var(--desk);
   }
 </style>

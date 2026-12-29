@@ -2,7 +2,9 @@
   import { tick } from "svelte";
   import type { Anchor } from "./api";
   import CommentBox from "./CommentBox.svelte";
+  import { tip } from "./commands.svelte";
   import { editor } from "./editor.svelte";
+  import Icon from "./Icon.svelte";
   import { pageInView } from "./near";
   import TextPage from "./TextPage.svelte";
   import { cut, toPoints } from "./text";
@@ -165,47 +167,53 @@
 </script>
 
 <section aria-label="Text">
-  <div class="tools" role="group" aria-label="View">
-    <button aria-pressed={editor.view === "lines"} onclick={() => editor.setView("lines")}>
-      Lines
-    </button>
-    <button aria-pressed={editor.view === "full"} onclick={() => editor.setView("full")}>
-      Full text
-    </button>
-    <div class="size" role="group" aria-label="Text size">
-      <button class="plain" aria-label="Smaller text" title="Smaller text" onclick={() => resize(editor.scale / 1.1)}>−</button>
-      <button class="plain" title="Normal text size" onclick={() => resize(1)}>{Math.round(editor.scale * 100)}%</button>
-      <button class="plain" aria-label="Larger text" title="Larger text" onclick={() => resize(editor.scale * 1.1)}>+</button>
+  <div class="tools">
+    <div class="segments" role="group" aria-label="Show text as">
+      <button aria-pressed={editor.view === "lines"} title={tip("lines")} onclick={() => editor.setView("lines")}>
+        Lines
+      </button>
+      <button aria-pressed={editor.view === "full"} title={tip("full")} onclick={() => editor.setView("full")}>
+        Full Text
+      </button>
     </div>
     <div class="check">
-      <select
-        aria-label="Marked words"
-        title="Marks words that may have been misread"
-        value={editor.marks}
-        onchange={(event) => editor.setMarks(Number(event.currentTarget.value))}
-      >
-        <option value={0}>No marks</option>
-        <option value={1}>Few marks</option>
-        <option value={2}>More marks</option>
-        <option value={3}>Many marks</option>
-      </select>
       {#if editor.marks}
         <button
           class="plain"
           aria-label="Previous marked word"
-          title="Previous marked word (⇧⌘. or Shift+Ctrl+.)"
+          title={tip("previous")}
           disabled={!editor.doubts.length}
-          onclick={() => editor.check(true)}>‹</button
+          onclick={() => editor.check(true)}><Icon name="back" size={14} /></button
         >
-        <span>{editor.doubts.length} to check</span>
+        <span title="Words without a mark can be wrong too">{editor.doubts.length} to check</span>
         <button
           class="plain"
           aria-label="Next marked word"
-          title="Next marked word (⌘. or Ctrl+.)"
+          title={tip("next")}
           disabled={!editor.doubts.length}
-          onclick={() => editor.check()}>›</button
+          onclick={() => editor.check()}><Icon name="next" size={14} /></button
         >
       {/if}
+      <select
+        aria-label="Marked words"
+        title="Marks Words That May Have Been Misread"
+        value={editor.marks}
+        onchange={(event) => editor.setMarks(Number(event.currentTarget.value))}
+      >
+        <option value={0}>No Marks</option>
+        <option value={1}>Few Marks</option>
+        <option value={2}>More Marks</option>
+        <option value={3}>Many Marks</option>
+      </select>
+    </div>
+    <div class="size" role="group" aria-label="Text size">
+      <button class="plain" aria-label="Smaller text" title={tip("smaller")} onclick={() => resize(editor.scale / 1.1)}>
+        <Icon name="minus" size={14} />
+      </button>
+      <button class="plain value" title={tip("normal")} onclick={() => resize(1)}>{Math.round(editor.scale * 100)}%</button>
+      <button class="plain" aria-label="Larger text" title={tip("larger")} onclick={() => resize(editor.scale * 1.1)}>
+        <Icon name="plus" size={14} />
+      </button>
     </div>
   </div>
   {#if editor.checking}
@@ -218,7 +226,7 @@
         void editor.settle();
       }}
     >
-      <button type="button" class="plain" title="Show this word again" onclick={() => editor.showChecked()}>
+      <button type="button" class="plain where" title="Show This Word Again" onclick={() => editor.showChecked()}>
         {fix ? "Change" : "Is"} <bdi>{checking.text}</bdi>
       </button>
       {fix ? "to" : "right?"}
@@ -233,8 +241,8 @@
         oninput={(event) => editor.typeFix(event.currentTarget.value)}
       />
       <!-- One button for all three, so that it does not vanish while it is being clicked. -->
-      <button class="main" title="⌘Enter or Ctrl+Enter">
-        {fix ? (fix.saved ? "Next" : "Apply fix") : "Yes, next"}
+      <button class="main" title={tip("settle")}>
+        {fix ? (fix.saved ? "Next" : "Apply Fix") : "Yes, Next"}
       </button>
       {#if fix?.alone && fix.text.trim() && others > 0 && (fix.saved || others > 1)}
         <!-- Without the default action, the line that is being changed stays open. -->
@@ -244,7 +252,7 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => editor.fixAll()}
         >
-          Fix all {others}
+          Fix All {others}
         </button>
       {/if}
       {#if !fix?.saved}<button type="button" onclick={() => editor.check()}>Skip</button>{/if}
@@ -256,7 +264,7 @@
         onclick={() => {
           editor.checking = null;
           editor.fix = null;
-        }}>✕</button
+        }}><Icon name="close" size={12} /></button
       >
     </form>
   {/if}
@@ -291,107 +299,129 @@
 
 <style>
   section {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     height: 100%;
     min-width: 0;
-    background: var(--paper);
+    background: var(--content);
   }
 
   .tools {
+    flex: none;
     display: flex;
     align-items: center;
+    gap: 10px;
     height: 36px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--rule);
+    padding: 0 8px 0 10px;
+    background: var(--window);
+    border-bottom: 1px solid var(--separator);
+    white-space: nowrap;
   }
 
-  .tools > button {
-    padding: 2px 14px;
-    border-color: var(--green);
-    color: var(--green);
+  .segments {
+    display: flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--fill);
   }
 
-  .tools > button:first-child {
-    border-radius: 999px 0 0 999px;
+  .segments button {
+    min-height: 22px;
+    padding: 0 10px;
+    border-radius: 5px;
+    background: none;
   }
 
-  .tools > button:nth-child(2) {
-    border-radius: 0 999px 999px 0;
-    border-left: 0;
+  .segments button[aria-pressed="true"] {
+    background: var(--raised);
+    box-shadow: 0 0 0 0.5px var(--separator), 0 1px 2px var(--shadow);
   }
 
-  .tools > button[aria-pressed="true"] {
-    background: var(--green);
-    color: #fff;
-  }
-
+  .check,
   .size {
     display: flex;
-    margin-left: 10px;
-    white-space: nowrap;
-  }
-
-  .size button {
-    padding: 4px 6px;
-    color: var(--muted);
-  }
-
-  .word input {
-    max-width: 100%;
-    padding: 4px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
-  }
-
-  .word input[readonly] {
-    background: none;
-  }
-
-  .word .plain:first-child {
-    padding: 4px 0;
-  }
-
-  .tools .check {
-    display: flex;
     align-items: center;
-    gap: 2px;
+  }
+
+  .check {
     margin-left: auto;
-    color: var(--muted);
-    white-space: nowrap;
+    color: var(--secondary);
+    font-variant-numeric: tabular-nums;
   }
 
-  .tools .check select {
-    border: 0;
-    background: none;
+  .check button {
+    color: var(--label);
   }
 
-  .tools .check button {
+  .check select {
+    margin-left: 6px;
+    min-height: 24px;
     border: 0;
-    padding: 0 8px;
-    font-size: 18px;
-    color: var(--text);
+    background: var(--fill);
+  }
+
+  .value {
+    min-width: 46px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* In a small pane, what the menus offer as well gives way first. */
+  @container (max-width: 560px) {
+    .size {
+      display: none;
+    }
+  }
+
+  @container (max-width: 430px) {
+    .check select {
+      display: none;
+    }
+  }
+
+  @container (max-width: 640px) {
+    .word small {
+      display: none;
+    }
   }
 
   .word {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 6px 12px;
-    background: var(--soft);
-    border-bottom: 1px solid var(--rule);
+    padding: 6px 8px 6px 14px;
+    background: var(--window);
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .word input {
+    max-width: 100%;
+  }
+
+  .word input[readonly] {
+    border-color: transparent;
+    background: none;
+  }
+
+  .word .where {
+    margin-right: -4px;
   }
 
   .word bdi {
-    font-weight: 600;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--checked);
   }
 
   .word small {
     flex: 1;
     min-width: 120px;
-    color: var(--muted);
+  }
+
+  .word > button:last-child {
+    margin-left: auto;
   }
 
   .frame {
@@ -405,5 +435,7 @@
     height: 100%;
     overflow-y: auto;
     overflow-anchor: none;
+    user-select: text;
+    -webkit-user-select: text;
   }
 </style>

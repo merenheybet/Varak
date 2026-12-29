@@ -46,7 +46,7 @@
 </script>
 
 <dialog bind:this={dialog} onclose={close}>
-  <h2>Models outside this computer</h2>
+  <h2>OCRLLM Settings</h2>
   <p>
     Everything runs on this computer unless you choose otherwise when you open a file, read a
     page again or ask in the chat. Only then are page images or text sent out.
@@ -55,7 +55,7 @@
   {@render form("server")}
   {@render form("cloud")}
 
-  <button class="end" onclick={() => dialog.close()}>Close</button>
+  <div class="choices"><button class="main" onclick={() => dialog.close()}>Done</button></div>
 </dialog>
 
 {#snippet form(name: Name)}
@@ -66,13 +66,13 @@
     }}
   >
     {#if name === "server"}
-      <h3>Your own computer</h3>
+      <h3>Your Own Computer</h3>
       <p class="hint">
-        Another computer in your network that runs llama.cpp. Start it there with:
-        <code>llama-server -hf ggml-org/Qwen3.5-4B-GGUF --host 0.0.0.0 --port 8080 --api-key …</code>
+        Another computer in your network that does the reading. The folder “remote” of this
+        project has a small server for it, with instructions. A llama-server works as well.
       </p>
     {:else}
-      <h3>Cloud server</h3>
+      <h3>Cloud Server</h3>
       <p class="hint">
         A rented server or an online service that runs the model for you. It needs an
         OpenAI-style API, and for reading pages a model that understands images. The provider
@@ -111,9 +111,9 @@
       </p>
     {/if}
     <div class="row">
-      <button class="main" disabled={busy}>Save and test</button>
+      <button disabled={busy}>Save and Test</button>
       {#if editor.settings?.[name].has_key}
-        <button type="button" disabled={busy} onclick={() => save(name, "")}>Forget key</button>
+        <button type="button" disabled={busy} onclick={() => save(name, "")}>Forget Key</button>
       {/if}
       {#if results[name]}
         <span class={{ bad: !results[name].ok }} role="status">{results[name].message}</span>
@@ -125,58 +125,39 @@
 <style>
   dialog {
     width: 540px;
-    max-height: 90vh;
-    border: 0;
-    border-radius: 10px;
-    padding: 20px;
-    box-shadow: 0 10px 40px rgb(27 34 44 / 40%);
   }
 
-  dialog::backdrop {
-    background: rgb(27 34 44 / 50%);
-  }
-
-  h2,
   h3 {
-    margin: 0 0 6px;
-  }
-
-  p {
-    margin: 0 0 10px;
+    margin: 0;
+    font-size: 13px;
   }
 
   form {
-    border-top: 1px solid var(--rule);
-    padding: 14px 0;
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 8px;
+    background: var(--fill);
   }
 
   .hint {
-    color: var(--muted);
+    color: var(--secondary);
   }
 
   code {
     display: block;
     margin-top: 6px;
-    padding: 6px 8px;
-    border-radius: 4px;
-    background: var(--soft);
-    font-size: 12px;
+    font-size: 11px;
     overflow-wrap: anywhere;
     user-select: all;
+    -webkit-user-select: all;
   }
 
   label {
     display: grid;
-    grid-template-columns: 100px 1fr;
+    grid-template-columns: 80px 1fr;
     align-items: center;
-    margin-bottom: 8px;
-  }
-
-  input {
-    padding: 5px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    min-width: 0;
   }
 
   .row {
@@ -186,16 +167,11 @@
   }
 
   span {
-    color: var(--green);
+    color: var(--success);
     overflow-wrap: anywhere;
   }
 
   .bad {
     color: var(--danger);
-  }
-
-  .end {
-    display: block;
-    margin-left: auto;
   }
 </style>

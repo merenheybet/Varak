@@ -69,9 +69,9 @@
 
   span :global(.hit),
   span[data-word]:global(.hit) {
-    background: var(--hover);
+    background: var(--pointer);
     border-radius: 3px;
-    box-shadow: 0 0 0 2px var(--hover);
+    box-shadow: 0 0 0 2px var(--pointer);
   }
 
   /* After the one above, so that it stays when the pointer is on this word. */

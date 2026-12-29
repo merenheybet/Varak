@@ -29,15 +29,17 @@
 
   button,
   button:hover:not(:disabled) {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
     padding: 0;
-    border: 1px solid rgb(27 34 44 / 25%);
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--separator);
     background: var(--shade);
   }
 
-  button:hover,
-  button[aria-pressed="true"] {
-    box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--edited);
+  button[aria-pressed="true"],
+  button[aria-pressed="true"]:hover:not(:disabled) {
+    box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--accent);
   }
 </style>

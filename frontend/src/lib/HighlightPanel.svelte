@@ -2,6 +2,7 @@
   import type { Color, Highlight } from "./api";
   import Colors from "./Colors.svelte";
   import { editor } from "./editor.svelte";
+  import Icon from "./Icon.svelte";
   import { cut } from "./text";
 
   const LIMIT = 300;
@@ -36,7 +37,7 @@
 <aside aria-label="Highlights">
   <header>
     <h2>Highlights</h2>
-    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close">✕</button>
+    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close"><Icon name="close" size={12} /></button>
   </header>
   <div class="filter">
     <select aria-label="Which highlights" bind:value={shown}>
@@ -87,66 +88,71 @@
   aside {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px;
-    overflow-y: auto;
-    background: var(--soft);
-    border-left: 1px solid var(--rule);
+    height: 100%;
   }
 
-  header,
+  header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 4px 0 14px;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  h2 {
+    flex: 1;
+  }
+
   .filter,
   li div {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
     gap: 8px;
   }
 
-  h2 {
-    margin: 0;
-    font-size: 14px;
-  }
-
-  select {
-    padding: 4px 6px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
+  .filter {
+    flex-wrap: wrap;
+    padding: 12px 14px;
   }
 
   p {
-    margin: 0;
-    color: var(--muted);
+    padding: 0 14px;
+    color: var(--secondary);
   }
 
   ul {
+    flex: 1;
     display: grid;
-    gap: 10px;
+    align-content: start;
+    gap: 8px;
     margin: 0;
-    padding: 0;
+    padding: 0 14px 14px;
     list-style: none;
+    overflow-y: auto;
   }
 
   li {
-    padding: 8px;
-    border: 1px solid var(--rule);
-    border-left: 5px solid var(--shade);
-    border-radius: 6px;
-    background: var(--paper);
+    padding: 10px;
+    border-radius: 8px;
+    background: var(--content);
+    box-shadow: 0 0 0 0.5px var(--separator);
   }
 
-  li > button {
+  li > button.plain,
+  li > button.plain:hover:not(:disabled) {
     display: block;
     width: 100%;
     padding: 0;
+    background: none;
     text-align: start;
+    white-space: normal;
   }
 
   small {
     display: block;
-    color: var(--muted);
+    margin-bottom: 3px;
   }
 
   bdi {
@@ -158,9 +164,6 @@
     display: block;
     width: 100%;
     margin: 8px 0;
-    padding: 5px 7px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
     resize: none;
     field-sizing: content;
   }

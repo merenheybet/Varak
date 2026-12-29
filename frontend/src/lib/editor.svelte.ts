@@ -62,6 +62,22 @@ class Editor {
   target = $state.raw<{ spot: Spot; in: "scan" | "text" | "both" } | null>(null);
   view = $state<"lines" | "full">(saved("view", "lines") === "full" ? "full" : "lines");
   panel = $state<"chat" | "find" | "highlights" | null>(null);
+  /** The sheet in front of the window. */
+  sheet = $state<"open" | "export" | "settings" | null>(null);
+  /** A question that has to be answered before something is lost. */
+  alert = $state.raw<{
+    title: string;
+    text: string;
+    action: string;
+    danger?: boolean;
+    run: () => void;
+  } | null>(null);
+  sidebar = $state(saved("sidebar", "shown") !== "hidden");
+  /** Whether the window has no room for the sidebar. */
+  narrow = $state(false);
+  panes = $state<"both" | "scan" | "text">(
+    (["scan", "text"] as const).find((x) => x === saved("panes", "both")) ?? "both",
+  );
   /** All highlights of the document, while their panel is open. */
   highlights = $state.raw<Highlight[]>([]);
   /** The new highlight that a note is wanted for. */
@@ -121,6 +137,39 @@ class Editor {
         this.connected = connected;
       },
     );
+  }
+
+  /** Whether something in front has to be closed first. */
+  get busyWithSheet(): boolean {
+    return !!this.sheet || !!this.alert;
+  }
+
+  setSidebar(shown: boolean): void {
+    this.sidebar = shown;
+    save("sidebar", shown ? "shown" : "hidden");
+  }
+
+  /** Whether the pages list shows pictures. */
+  pictures = saved("pictures", "yes") === "yes";
+
+  setPictures(shown: boolean): void {
+    this.pictures = shown;
+    save("pictures", shown ? "yes" : "no");
+  }
+
+  setPanes(panes: "both" | "scan" | "text"): void {
+    this.panes = panes;
+    save("panes", panes);
+  }
+
+  openPanel(panel: "chat" | "find" | "highlights"): void {
+    this.panel = panel;
+    void this.loadHighlights();
+  }
+
+  togglePanel(panel: "chat" | "find" | "highlights"): void {
+    if (this.panel === panel) this.panel = null;
+    else this.openPanel(panel);
   }
 
   setView(view: "lines" | "full"): void {
@@ -584,7 +633,12 @@ class Editor {
     if (!id) return;
     const done = await this.try(() => (back ? api.undo(id) : api.redo(id)));
     if (!done) return;
-    if (done.label) this.say(`${back ? "Undone" : "Redone"}: ${done.label}`);
+    if (done.label) {
+      this.say(`${back ? "Undone" : "Redone"}: ${done.label}`);
+      // The place may be out of sight, so show what has changed.
+      if (done.page && done.line)
+        this.show({ page: done.page, line: done.line, word: -1 }, "both");
+    }
     else this.say(back ? "Nothing to undo" : "Nothing to redo");
   }
 

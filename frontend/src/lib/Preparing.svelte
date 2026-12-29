@@ -30,46 +30,42 @@
     {#if failed}<br />{failed} could not be read{/if}
   </p>
   <p class="hint">You can work in another tab meanwhile. This one shows when it is ready.</p>
-  <div>
+  <div class="choices">
     <button onclick={() => editor.setPaused(!editor.paused)}>
       {editor.paused ? "Resume" : "Pause"}
     </button>
-    <button class="main" onclick={() => editor.setPrepare(doc.id, false)}>Open it now</button>
+    <button class="main" onclick={() => editor.setPrepare(doc.id, false)}>Open Now</button>
   </div>
 </div>
 
 <style>
   .box {
-    place-self: center;
-    width: min(460px, 90%);
+    margin: auto;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    width: min(420px, 90%);
     text-align: center;
   }
 
   h1 {
-    font-size: 20px;
+    font-size: 17px;
+    line-height: 22px;
     overflow-wrap: anywhere;
   }
 
   .count {
-    font-size: 28px;
-    margin: 20px 0 8px;
+    margin-top: 10px;
+    font-size: 26px;
+    line-height: 32px;
     font-variant-numeric: tabular-nums;
   }
 
   progress {
     width: 100%;
-    height: 12px;
-    accent-color: var(--green);
   }
 
   .hint {
-    color: var(--muted);
-  }
-
-  div div {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 20px;
+    color: var(--secondary);
   }
 </style>

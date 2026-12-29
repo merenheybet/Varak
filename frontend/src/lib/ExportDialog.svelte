@@ -86,7 +86,7 @@
         {unread === 1 ? "its text is" : "their text is"} missing.
       </p>
     {/if}
-    <div>
+    <div class="choices">
       <button type="button" onclick={() => dialog.close()}>Cancel</button>
       <button class="main" disabled={busy}>{busy ? "Exporting…" : "Export"}</button>
     </div>
@@ -94,55 +94,26 @@
 </dialog>
 
 <style>
-  dialog {
-    width: 420px;
-    border: 0;
-    border-radius: 10px;
-    padding: 20px;
-    box-shadow: 0 10px 40px rgb(27 34 44 / 40%);
-  }
-
-  dialog::backdrop {
-    background: rgb(27 34 44 / 50%);
-  }
-
-  h2 {
-    margin: 0 0 14px;
-    font-size: 18px;
-  }
-
   label {
-    display: block;
-    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  form > label {
+    margin-top: 10px;
   }
 
   input[type="number"] {
-    width: 80px;
-    margin: 0 4px;
-    padding: 4px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
+    width: 76px;
   }
 
-  fieldset {
-    margin: 16px 0 0;
-    padding: 0 12px 12px;
-    border: 1px solid var(--rule);
-    border-radius: 6px;
+  p {
+    margin-top: 12px;
+    color: var(--secondary);
   }
 
   .warn {
-    margin: 8px 0 0;
-    padding: 6px 10px;
-    border-radius: 6px;
-    background: var(--mark);
-  }
-
-  div {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 20px;
+    color: inherit;
   }
 </style>

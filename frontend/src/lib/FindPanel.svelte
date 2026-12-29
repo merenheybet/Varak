@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api, type Match } from "./api";
   import { editor } from "./editor.svelte";
+  import Icon from "./Icon.svelte";
   import Matches from "./Matches.svelte";
   import { placesOf } from "./text";
 
@@ -50,8 +51,8 @@
 
 <aside aria-label="Find and replace">
   <header>
-    <h2>Find and replace</h2>
-    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close">✕</button>
+    <h2>Find and Replace</h2>
+    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close" title="Close"><Icon name="close" size={12} /></button>
   </header>
   <form
     onsubmit={(event) => {
@@ -80,28 +81,27 @@
 
 <style>
   aside {
+    display: flex;
+    flex-direction: column;
     height: 100%;
-    overflow-y: auto;
-    background: var(--soft);
   }
 
   header {
+    flex: none;
     display: flex;
     align-items: center;
     height: 36px;
-    padding: 0 4px 0 12px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--rule);
+    padding: 0 4px 0 14px;
+    border-bottom: 1px solid var(--separator);
   }
 
   h2 {
     flex: 1;
-    margin: 0;
-    font-size: 14px;
   }
 
   form {
-    padding: 12px;
+    padding: 14px;
+    overflow-y: auto;
   }
 
   label {
@@ -109,14 +109,10 @@
     margin-bottom: 10px;
   }
 
-  input {
+  label input:not([type]) {
     display: block;
     width: 100%;
     margin-top: 4px;
-    padding: 6px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
   }
 
   .check {
@@ -124,13 +120,7 @@
     gap: 6px;
   }
 
-  .check input {
-    width: auto;
-    margin: 0;
-  }
-
   p {
-    margin: 0;
-    color: var(--muted);
+    color: var(--secondary);
   }
 </style>

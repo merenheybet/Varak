@@ -193,12 +193,12 @@
           void editor.try(() => api.readAgain(doc, info.number, helper));
         }}
       >
-        <option value="" disabled>Read again…</option>
-        <option value="fast">fast, on this computer</option>
-        <option value="accurate">accurately, on this computer</option>
+        <option value="" disabled>Read Again…</option>
+        <option value="fast">Fast, on This Computer</option>
+        <option value="accurate">Accurate, on This Computer</option>
         {#each ["server", "cloud"] as const as helper (helper)}
           {#if editor.has(helper)}
-            <option value={helper}>send this page to {editor.nameOf(helper)}</option>
+            <option value={helper}>Send This Page to {editor.nameOf(helper)}</option>
           {/if}
         {/each}
       </select>
@@ -211,7 +211,7 @@
         : waiting[info.status]}
       {#if info.status === "failed" || info.status === "cancelled"}
         <button onclick={() => editor.try(() => api.readAgain(doc, info.number))}>
-          Read again
+          Read Again
         </button>
       {/if}
     </p>
@@ -321,38 +321,41 @@
 <style>
   .page {
     padding: 8px 0 20px;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--separator);
   }
 
   h2 {
     margin: 0 0 6px 52px;
-    font-size: 12px;
+    font-size: 11px;
+    line-height: 20px;
     font-weight: 600;
-    color: var(--muted);
+    color: var(--secondary);
   }
 
-  h2 button {
+  h2 button.plain {
+    min-height: 20px;
     padding: 0 4px;
     font-size: 12px;
     font-weight: 400;
-    color: var(--muted);
+    color: var(--secondary);
   }
 
   h2 input {
     width: 70px;
     padding: 0 4px;
-    border: 1px solid var(--green);
+    border: 1px solid var(--accent);
     border-radius: 3px;
     font-size: 12px;
   }
 
   h2 select {
-    width: 106px;
+    width: 112px;
+    min-height: 20px;
     margin-left: 6px;
     border: 0;
     background: none;
     font-size: 12px;
-    color: var(--muted);
+    color: var(--secondary);
     opacity: 0;
   }
 
@@ -367,7 +370,7 @@
 
   .status {
     margin: 12px 24px 12px 52px;
-    color: var(--muted);
+    color: var(--secondary);
   }
 
   .row {
@@ -377,12 +380,12 @@
   }
 
   .row:hover {
-    background: var(--soft);
+    background: var(--fill);
   }
 
   .number {
     text-align: right;
-    color: var(--muted);
+    color: var(--secondary);
     font-size: calc(12px * var(--scale, 1));
     line-height: calc(24px * var(--scale, 1));
     user-select: none;
@@ -391,7 +394,7 @@
   }
 
   .noted {
-    border-color: var(--mark);
+    border-color: var(--found);
   }
 
   .text,
@@ -414,8 +417,8 @@
     margin: 0;
     resize: none;
     field-sizing: content;
-    background: #fff;
-    box-shadow: inset 0 0 0 1px var(--green);
+    background: var(--field);
+    box-shadow: inset 0 0 0 1px var(--accent);
     border-radius: 3px;
   }
 
@@ -431,7 +434,7 @@
   }
 
   .reading section:hover {
-    background: linear-gradient(var(--rule), var(--rule)) 16px 0 / 2px 100% no-repeat;
+    background: linear-gradient(var(--separator), var(--separator)) 16px 0 / 2px 100% no-repeat;
   }
 
   /* Only there when it is needed. */
@@ -440,10 +443,10 @@
     top: -2px;
     right: 8px;
     max-width: 130px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--separator);
     border-radius: 4px;
-    background: var(--paper);
-    color: var(--muted);
+    background: var(--raised);
+    color: var(--secondary);
     font-size: 11px;
     opacity: 0;
   }
@@ -467,7 +470,7 @@
   .reading :is(.is-header, .is-footer, .is-number, .is-aside) p,
   .reading :is(.is-footnote, .is-caption, .is-figure) p {
     font-size: calc(12px * var(--scale, 1));
-    color: var(--muted);
+    color: var(--secondary);
   }
 
   .reading .is-caption p {
@@ -487,13 +490,13 @@
 
   td {
     padding: 2px 8px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--separator);
     vertical-align: top;
     white-space: nowrap;
   }
 
   .head td {
-    background: var(--soft);
+    background: var(--fill);
     font-weight: 600;
     white-space: normal;
   }

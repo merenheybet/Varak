@@ -36,7 +36,7 @@
         if (await editor.highlight(anchor, color, withNote)) close();
       }}
     />
-    <label><input type="checkbox" bind:checked={withNote} /> with a note</label>
+    <label><input type="checkbox" bind:checked={withNote} /> With a Note</label>
   </div>
   <input
     placeholder="Ask for a change, e.g. this should be…"
@@ -45,7 +45,7 @@
     onkeydown={(event) => event.key === "Escape" && close()}
   />
   <div>
-    <button type="button" onclick={() => send("Fix this")}>Check against scan</button>
+    <button type="button" onclick={() => send("Fix this")}>Check Against Scan</button>
     <button class="main" disabled={!text.trim()}>Ask AI</button>
   </div>
 </form>
@@ -54,12 +54,15 @@
   form {
     position: absolute;
     z-index: 5;
-    width: 330px;
-    padding: 10px;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    background: var(--paper);
-    box-shadow: 0 4px 16px rgb(27 34 44 / 25%);
+    width: 336px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--raised);
+    box-shadow:
+      0 0 0 0.5px var(--separator),
+      0 8px 28px var(--shadow);
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   q {
@@ -67,28 +70,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--muted);
-  }
-
-  .mark {
-    align-items: center;
-    margin-top: 8px;
-  }
-
-  label {
-    white-space: nowrap;
-  }
-
-  input:not([type]) {
-    width: 100%;
-    margin: 8px 0;
-    padding: 6px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
+    color: var(--secondary);
   }
 
   div {
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    margin-top: 10px;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  input:not([type]) {
+    width: 100%;
+    margin-top: 10px;
   }
 </style>

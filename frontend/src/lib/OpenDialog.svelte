@@ -6,7 +6,7 @@
   let { file = null, close }: { file?: File | null; close: () => void } = $props();
 
   const languages: [Language, string][] = [
-    ["auto", "Automatic, or several languages"],
+    ["auto", "Automatic, or Several Languages"],
     ["en", "English"],
     ["de", "German"],
     ["tr", "Turkish"],
@@ -15,6 +15,7 @@
     ["ja", "Japanese"],
   ];
   let dialog: HTMLDialogElement;
+  let picker: HTMLInputElement;
   let files = $state<FileList>();
   let language = $state<Language>("auto");
   let accurate = $state(false);
@@ -26,7 +27,11 @@
   let password = $state("");
   const chosen = $derived(files?.[0] ?? file);
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    // Without a file there is nothing to decide yet, so choosing one comes first.
+    if (!file && navigator.userActivation?.isActive) picker.click();
+  });
 
   async function open() {
     if (!chosen) return;
@@ -51,26 +56,31 @@
       void open();
     }}
   >
-    <h2>Open a document</h2>
-    {#if file && !files?.length}<p>{file.name}</p>{/if}
-    <input
-      type="file"
-      aria-label="PDF or image"
-      accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
-      bind:files
-      onchange={() => {
-        locked = false;
-        password = "";
-      }}
-    />
+    <h2>Open a Document</h2>
+    <div class="file">
+      <span class={{ none: !chosen }}>{chosen?.name ?? "No file chosen"}</span>
+      <button type="button" onclick={() => picker.click()}>Choose…</button>
+      <input
+        type="file"
+        hidden
+        aria-label="PDF or image"
+        accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
+        bind:this={picker}
+        bind:files
+        onchange={() => {
+          locked = false;
+          password = "";
+        }}
+      />
+    </div>
     {#if locked}
-      <label>
+      <label class="row">
         Password of this PDF
         <input type="password" autocomplete="off" bind:value={password} />
       </label>
       <p>The password is not kept, but the app stores a copy of the file without it.</p>
     {/if}
-    <label>
+    <label class="row">
       Language
       <select bind:value={language}>
         {#each languages as [code, name] (code)}<option value={code}>{name}</option>{/each}
@@ -80,11 +90,11 @@
       <legend>Quality</legend>
       <label>
         <input type="radio" bind:group={accurate} value={false} />
-        Fast: a few seconds per page. For clear modern print
+        Fast, a few seconds per page. For clear modern print.
       </label>
       <label>
         <input type="radio" bind:group={accurate} value={true} />
-        Accurate: up to a minute or more per page. For handwriting and old or difficult print
+        Accurate, up to a minute or more per page. For handwriting and old or difficult print.
       </label>
       {#if language === "ar"}<p>Arabic is read the same way in both.</p>{/if}
     </fieldset>
@@ -92,15 +102,15 @@
       <legend>Reading</legend>
       <label>
         <input type="radio" bind:group={prepare} value={false} />
-        Open right away, and read the pages meanwhile
+        Open right away, and read the pages meanwhile.
       </label>
       <label>
         <input type="radio" bind:group={prepare} value={true} />
-        Read the whole document first, and show the progress
+        Read the whole document first, and show the progress.
       </label>
     </fieldset>
     {#if editor.has("server") || editor.has("cloud")}
-      <label>
+      <label class="row">
         Read with
         <select bind:value={reader}>
           {#each ["local", "server", "cloud"] as const as helper (helper)}
@@ -112,7 +122,7 @@
         <p class="warn">Pictures of all pages will be sent to {editor.nameOf(reader)}.</p>
       {/if}
     {/if}
-    <div>
+    <div class="choices">
       <button type="button" onclick={() => dialog.close()}>Cancel</button>
       <button class="main" disabled={!chosen || busy}>{busy ? "Opening…" : "Open"}</button>
     </div>
@@ -120,54 +130,42 @@
 </dialog>
 
 <style>
-  dialog {
-    width: 420px;
-    border: 0;
-    border-radius: 10px;
-    padding: 20px;
-    box-shadow: 0 10px 40px rgb(27 34 44 / 40%);
-  }
-
-  dialog::backdrop {
-    background: rgb(27 34 44 / 50%);
-  }
-
-  h2 {
-    margin: 0 0 14px;
-    font-size: 18px;
-  }
-
   label {
-    display: block;
-    margin-top: 14px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
   }
 
-  select {
-    margin-left: 8px;
-    padding: 4px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
+  .row {
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 14px;
   }
 
-  fieldset {
-    margin: 16px 0 0;
-    padding: 0 12px 12px;
-    border: 1px solid var(--rule);
-    border-radius: 6px;
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .file span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .none {
+    color: var(--secondary);
+  }
+
+  p {
+    margin-bottom: 12px;
+    color: var(--secondary);
   }
 
   .warn {
-    margin: 8px 0 0;
-    padding: 6px 10px;
-    border-radius: 6px;
-    background: var(--mark);
-  }
-
-  div {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 20px;
+    color: inherit;
   }
 </style>

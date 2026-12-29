@@ -2,6 +2,8 @@
 // find it. Everything about documents happens in the backend.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod menu;
+
 use std::error::Error;
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
@@ -100,7 +102,9 @@ fn wait_for(port: u16, backend: &mut Child) -> Result<(), Box<dyn Error>> {
 
 fn main() {
     let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![save])
+        .invoke_handler(tauri::generate_handler![save, menu::update_menu])
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::chosen(app, event.id().as_ref()))
         .setup(|app| {
             let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
             let token = random_token()?;
@@ -111,18 +115,28 @@ fn main() {
                 "url": format!("http://127.0.0.1:{port}"),
                 "token": token,
             });
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("OCRLLM")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 500.0)
                 .initialization_script(format!(
                     "window.OCRLLM = {address}; window.OCRLLM.save = (name, data) => \
                      window.__TAURI_INTERNALS__.invoke('save', data, \
-                     {{ headers: {{ name: encodeURIComponent(name) }} }});"
+                     {{ headers: {{ name: encodeURIComponent(name) }} }}); \
+                     window.OCRLLM.menu = (state) => \
+                     window.__TAURI_INTERNALS__.invoke('update_menu', {{ state }}); \
+                     if ({mac}) document.documentElement.classList.add('mac-window');",
+                    mac = cfg!(target_os = "macos")
                 ))
                 // Lets the page itself receive dropped files.
-                .disable_drag_drop_handler()
-                .build()?;
+                .disable_drag_drop_handler();
+            // The toolbar of the interface reaches up to where the title bar would be.
+            #[cfg(target_os = "macos")]
+            let window = window
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(18.0, 24.0));
+            window.build()?;
             Ok(())
         })
         .build(tauri::generate_context!())

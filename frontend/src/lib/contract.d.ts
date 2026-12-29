@@ -1196,6 +1196,13 @@ export interface components {
              * @description What was undone or redone, if anything
              */
             label: string | null;
+            /**
+             * Page
+             * @description Where the first change is
+             */
+            page?: number | null;
+            /** Line */
+            line?: number | null;
         };
         /** Table */
         Table: {

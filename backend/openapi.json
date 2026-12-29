@@ -3168,6 +3168,29 @@
       ],
       "title": "Label",
       "description": "What was undone or redone, if anything"
+     },
+     "page": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page",
+      "description": "Where the first change is"
+     },
+     "line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
      }
     },
     "type": "object",

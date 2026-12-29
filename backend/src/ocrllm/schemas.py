@@ -201,6 +201,8 @@ class Changed(BaseModel):
 
 class Step(BaseModel):
     label: str | None = Field(description="What was undone or redone, if anything")
+    page: int | None = Field(default=None, description="Where the first change is")
+    line: int | None = None
 
 
 class Version(BaseModel):

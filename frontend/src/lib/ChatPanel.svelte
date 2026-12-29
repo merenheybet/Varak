@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { api } from "./api";
   import { editor } from "./editor.svelte";
+  import Icon from "./Icon.svelte";
   import Rich from "./Rich.svelte";
   import Suggestion from "./Suggestion.svelte";
 
@@ -38,7 +39,7 @@
     >
       Clear
     </button>
-    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close chat">✕</button>
+    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close chat"><Icon name="close" size={12} /></button>
   </header>
   <div class="list" bind:this={list} aria-live="polite">
     {#each editor.messages as message (message.id)}
@@ -86,7 +87,7 @@
           class="plain"
           aria-label="Ask about the whole document instead"
           title="Ask about the whole document instead"
-          onclick={() => (editor.selection = null)}>✕</button
+          onclick={() => (editor.selection = null)}><Icon name="close" size={12} /></button
         >
       </p>
     {/if}
@@ -122,7 +123,7 @@
           checked={editor.autoApply}
           onchange={(event) => editor.setAutoApply(event.currentTarget.checked)}
         />
-        Auto-apply
+        Apply Clear Changes at Once
       </label>
       <button class="main" disabled={!text.trim() || !editor.id}>Send</button>
     </div>
@@ -134,36 +135,35 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--soft);
   }
 
   header {
+    flex: none;
     display: flex;
     align-items: center;
     height: 36px;
-    padding: 0 4px 0 12px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--rule);
+    padding: 0 4px 0 14px;
+    border-bottom: 1px solid var(--separator);
   }
 
   h2 {
     flex: 1;
-    margin: 0;
-    font-size: 14px;
   }
 
   .list {
     flex: 1;
     overflow-y: auto;
-    padding: 12px;
+    padding: 14px;
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .message {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
+    line-height: 18px;
   }
 
   .message p {
-    margin: 0;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
@@ -172,16 +172,16 @@
     width: fit-content;
     max-width: 90%;
     margin-left: auto;
-    padding: 6px 12px;
-    border-radius: 12px 12px 2px;
-    background: var(--green);
-    color: #fff;
+    padding: 7px 12px;
+    border-radius: 14px;
+    background: var(--fill-strong);
   }
 
   q {
     display: block;
-    font-size: 12px;
-    opacity: 0.85;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--secondary);
     overflow-wrap: anywhere;
   }
 
@@ -191,61 +191,58 @@
 
   .muted,
   .empty {
-    color: var(--muted);
+    color: var(--secondary);
+  }
+
+  .empty p {
+    margin-bottom: 8px;
   }
 
   form {
-    padding: 10px 12px;
-    background: var(--paper);
-    border-top: 1px solid var(--rule);
+    flex: none;
+    padding: 10px 14px 14px;
+    border-top: 1px solid var(--separator);
   }
 
   .about {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 2px 2px 2px 8px;
-    border-left: 3px solid var(--green);
-    background: var(--soft);
+    margin-bottom: 8px;
+    padding: 0 2px 0 10px;
+    border-radius: var(--radius);
+    background: var(--fill);
   }
 
   .about q {
     display: inline;
-    font-weight: 600;
-    opacity: 1;
+    font-size: inherit;
+    font-weight: 700;
+    color: var(--label);
   }
 
   .who {
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   select {
     flex: 1;
     min-width: 0;
-    padding: 3px 6px;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
-  }
-
-  form p {
-    margin: 0 0 6px;
-    font-size: 12px;
   }
 
   textarea {
+    display: block;
     width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--rule);
-    border-radius: 6px;
+    max-height: 160px;
     resize: none;
+    field-sizing: content;
   }
 
   form div {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 6px;
+    margin-top: 8px;
   }
 
   label {

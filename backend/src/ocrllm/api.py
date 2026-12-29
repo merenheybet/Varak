@@ -572,7 +572,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         change = store.step(document, back)
         if change:
             events.send({"type": "document", "document": document})
-        return {"label": change["label"] if change else None}
+        return change or {"label": None}
 
     # Chat and comments
 

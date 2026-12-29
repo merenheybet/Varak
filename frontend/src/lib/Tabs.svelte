@@ -1,5 +1,6 @@
 <script lang="ts">
   import { editor } from "./editor.svelte";
+  import Icon from "./Icon.svelte";
 
   const share = (id: string) => {
     const pages = editor.docs.find((d) => d.id === id)?.pages ?? [];
@@ -7,104 +8,93 @@
   };
 </script>
 
-<div class="tabs" role="tablist" aria-label="Open documents">
-  <button
-    class={["home", !editor.id && "active"]}
-    role="tab"
-    aria-selected={!editor.id}
-    onclick={() => editor.home()}
-  >
-    All files
-  </button>
-  {#each editor.tabs as id (id)}
-    {@const name = editor.docs.find((d) => d.id === id)?.name ?? "…"}
-    <div class={["tab", id === editor.id && "active"]}>
-      <button
-        role="tab"
-        aria-selected={id === editor.id}
-        title={name}
-        onclick={() => editor.open(id)}
-        onauxclick={(event) => event.button === 1 && editor.close(id)}
-      >
-        {name}
-      </button>
-      <button class="close" aria-label="Close {name}" onclick={() => editor.close(id)}>✕</button>
-      {#if share(id) < 1}<i style:width="{share(id) * 100}%"></i>{/if}
-    </div>
-  {/each}
-</div>
+<!-- As on the Mac, a single document needs no tab. -->
+{#if editor.tabs.length > 1 || (editor.tabs.length && !editor.id)}
+  <div class="tabs" role="tablist" aria-label="Open documents">
+    {#each editor.tabs as id (id)}
+      {@const name = editor.docs.find((d) => d.id === id)?.name ?? "…"}
+      <div class={["tab", id === editor.id && "active"]}>
+        <button class="plain close" aria-label="Close {name}" onclick={() => editor.close(id)}>
+          <Icon name="close" size={12} />
+        </button>
+        <button
+          class="plain name"
+          role="tab"
+          aria-selected={id === editor.id}
+          title={name}
+          onclick={() => editor.open(id)}
+          onauxclick={(event) => event.button === 1 && editor.close(id)}
+        >
+          <span>{name}</span>
+        </button>
+        {#if share(id) < 1}
+          <small title="Read so far">{Math.floor(share(id) * 100)}%</small>
+        {/if}
+      </div>
+    {/each}
+  </div>
+{/if}
 
 <style>
   .tabs {
     display: flex;
-    gap: 2px;
-    padding: 4px 8px 0;
-    background: var(--bar);
+    gap: 4px;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--separator);
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  button {
-    border: 0;
-    border-radius: 6px 6px 0 0;
-    background: none;
-    color: inherit;
-    white-space: nowrap;
-  }
-
-  .home,
+  /* All of the same width, as in Safari and the Finder. */
   .tab {
-    flex: none;
-    height: 30px;
-    color: var(--side-text);
-    background: var(--side);
-    border-radius: 6px 6px 0 0;
-  }
-
-  .tab {
-    position: relative;
+    flex: 1 1 0;
     display: flex;
-    max-width: 240px;
-    overflow: hidden;
+    align-items: center;
+    min-width: 120px;
+    height: 26px;
+    padding: 0 4px;
+    border-radius: 13px;
+    color: var(--secondary);
   }
 
-  .tab button:first-child {
+  .tab:hover {
+    background: var(--fill);
+  }
+
+  .active,
+  .active:hover {
+    background: var(--fill-strong);
+    color: var(--label);
+  }
+
+  .name,
+  .name:hover:not(:disabled) {
     flex: 1;
     min-width: 0;
+    min-height: 24px;
+    background: none;
+  }
+
+  span {
     overflow: hidden;
     text-overflow: ellipsis;
-    padding: 0 4px 0 12px;
   }
 
   .close {
-    padding: 0 8px;
-    font-size: 11px;
-    opacity: 0.6;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0;
+    border-radius: 10px;
+    opacity: 0;
   }
 
-  .close:hover {
+  .tab:hover .close,
+  .close:focus-visible {
     opacity: 1;
   }
 
-  .home:hover:not(.active),
-  .tab:hover:not(.active) {
-    background: #3e4b60;
-  }
-
-  button:hover:not(:disabled) {
-    background: none;
-  }
-
-  .active {
-    background: var(--paper);
-    color: var(--text);
-  }
-
-  i {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    background: var(--green);
+  small {
+    padding-right: 6px;
+    font-variant-numeric: tabular-nums;
   }
 </style>

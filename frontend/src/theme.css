@@ -1,22 +1,40 @@
-/* All colours live here. They follow Overleaf's editor for now. */
+/* The look of the whole app. It follows Apple's Human Interface Guidelines for macOS.
+   Decisions and alternatives: docs/design/2026-12-30-apple-ui.md */
+
 :root {
-  --bar: #1b222c;
-  --side: #2f3a4c;
-  --side-active: #098842;
-  --side-text: #e7e9ee;
-  --green: #098842;
-  --green-dark: #046530;
-  --scan-back: #e7e9ee;
-  --paper: #ffffff;
-  --text: #1b222c;
-  --muted: #677283;
-  --rule: #d0d5dd;
-  --soft: #f4f5f6;
-  --hover: rgb(9 136 66 / 24%);
-  --mark: #fcc483;
+  color-scheme: light dark;
+
+  /* Layers, from back to front */
+  --window: #f5f5f7;
+  --sidebar: #f0f0f3;
+  --content: #ffffff;
+  --desk: #e4e4e8;
+  --raised: #ffffff;
+  /* Controls */
+  --fill: rgb(0 0 0 / 6%);
+  --fill-strong: rgb(0 0 0 / 11%);
+  --field: #ffffff;
+  /* Text */
+  --label: rgb(0 0 0 / 85%);
+  --secondary: rgb(0 0 0 / 58%);
+  --tertiary: rgb(0 0 0 / 40%);
+  --separator: rgb(0 0 0 / 11%);
+  /* The accent colour is the one chosen in System Settings, where that is known. */
+  --accent: #0070e0;
+  --on-accent: #ffffff;
+  --danger: #d70015;
+  --success: #1c7a32;
+  --shadow: rgb(0 0 0 / 22%);
+
+  /* Meanings in the text. Each has a form as well, never only a colour. */
+  --pointer: rgb(0 112 224 / 18%);
   --checked: #ffe14d;
-  --checked-line: #b36b00;
-  --doubt-line: #d0341b;
+  --checked-line: #9a5b00;
+  --doubt-line: #c9331a;
+  --edited: #0062c4;
+  --added: #d3f2d8;
+  --removed: #fbd9d6;
+  --found: #ffe28a;
   --yellow: #fff29a;
   --orange: #ffd59a;
   --red: #ffb3a8;
@@ -24,14 +42,83 @@
   --light-green: #c8f0a8;
   --blue: #b5ddfb;
   --purple: #dcc8f7;
-  --edited: #3265b2;
-  --danger: #b83a33;
-  --added: #d4f3dd;
-  --removed: #f9d6d5;
 
-  font-family: "Noto Sans", Lato, -apple-system, "Segoe UI", sans-serif;
-  font-size: 14px;
-  color: var(--text);
+  --radius: 6px;
+  --control: 28px;
+
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
+    "Noto Sans", sans-serif;
+  /* Body, 13/16. The sizes below are the text styles of macOS. */
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--label);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --window: #28282a;
+    --sidebar: #232325;
+    --content: #1e1e1f;
+    --desk: #161617;
+    --raised: #323234;
+    --fill: rgb(255 255 255 / 8%);
+    --fill-strong: rgb(255 255 255 / 15%);
+    --field: rgb(255 255 255 / 7%);
+    --label: rgb(255 255 255 / 88%);
+    --secondary: rgb(255 255 255 / 60%);
+    --tertiary: rgb(255 255 255 / 42%);
+    --separator: rgb(255 255 255 / 13%);
+    --accent: #0a7aff;
+    --danger: #ff6961;
+    --success: #4cd964;
+    --shadow: rgb(0 0 0 / 60%);
+    --pointer: rgb(64 156 255 / 32%);
+    --checked: #7a6000;
+    --checked-line: #ffd60a;
+    --doubt-line: #ff8a70;
+    --edited: #6cb4ff;
+    --added: rgb(48 209 88 / 30%);
+    --removed: rgb(255 69 58 / 32%);
+    --found: rgb(255 214 10 / 38%);
+    --yellow: rgb(255 214 10 / 40%);
+    --orange: rgb(255 149 0 / 45%);
+    --red: rgb(255 69 58 / 45%);
+    --pink: rgb(255 90 160 / 42%);
+    --light-green: rgb(48 209 88 / 38%);
+    --blue: rgb(50 160 255 / 42%);
+    --purple: rgb(175 100 255 / 45%);
+  }
+}
+
+@supports (color: -apple-system-control-accent) {
+  :root {
+    --accent: -apple-system-control-accent;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --secondary: var(--label);
+    --tertiary: var(--label);
+    --separator: currentcolor;
+    --fill: transparent;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    outline: 1px solid var(--separator);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 * {
@@ -44,6 +131,34 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
+  background: var(--window);
+  /* Labels are not text to be selected. The document's text turns it on again. */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Text styles of macOS */
+h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 700;
+}
+h2 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+}
+small,
+.footnote {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--secondary);
+}
+p {
+  margin: 0;
 }
 
 button,
@@ -54,43 +169,150 @@ textarea {
   color: inherit;
 }
 
+/* Push button */
 button {
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--paper);
-  padding: 4px 14px;
-  cursor: pointer;
-}
-
-button:hover:not(:disabled) {
-  background: var(--soft);
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-button.main {
-  background: var(--green);
-  border-color: var(--green);
-  color: #fff;
-}
-
-button.main:hover:not(:disabled) {
-  background: var(--green-dark);
-}
-
-button.plain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--control);
+  padding: 0 12px;
   border: 0;
+  border-radius: var(--radius);
+  background: var(--fill);
+  white-space: nowrap;
+}
+button:hover:not(:disabled) {
+  background: var(--fill-strong);
+}
+button:active:not(:disabled) {
+  filter: brightness(0.88);
+}
+button:disabled {
+  color: var(--tertiary);
+}
+/* The one most likely choice */
+button.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+button.main:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.07);
+}
+button.main:disabled {
+  background: var(--fill);
+  color: var(--tertiary);
+}
+/* Without a visible border, for toolbars and lists */
+button.plain {
+  min-width: var(--control);
+  padding: 0 6px;
   background: none;
-  padding: 4px 8px;
-  border-radius: 4px;
+}
+button.plain:hover:not(:disabled) {
+  background: var(--fill);
+}
+button.plain[aria-pressed="true"] {
+  background: var(--fill-strong);
+  color: var(--accent);
+}
+button.danger {
+  color: var(--danger);
 }
 
+input:not([type="checkbox"], [type="radio"], [type="file"]),
+textarea,
+select {
+  min-height: var(--control);
+  padding: 0 8px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+textarea {
+  padding: 6px 8px;
+}
+select {
+  padding-right: 4px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--tertiary);
+}
+input[type="checkbox"],
+input[type="radio"],
+progress {
+  accent-color: var(--accent);
+}
+progress {
+  height: 6px;
+}
+
+:focus {
+  outline: none;
+}
 :focus-visible {
-  outline: 2px solid var(--edited);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 1px;
+}
+
+/* Sheets: a card over its window, which is dimmed */
+dialog {
+  width: 440px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+  padding: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--label);
+  box-shadow:
+    0 0 0 0.5px var(--separator),
+    0 18px 50px var(--shadow);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 28%);
+}
+dialog h2 {
+  margin-bottom: 14px;
+  font-size: 15px;
+  line-height: 20px;
+}
+dialog fieldset {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+}
+/* Floating, because browsers would draw it across the upper edge of the box. */
+dialog legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+dialog legend + * {
+  clear: both;
+}
+dialog fieldset > * + label {
+  margin-top: 8px;
+}
+.choices {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+.choices button {
+  min-width: 76px;
+}
+.warn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--orange);
 }
 
 /* The colour of a highlight, for text, scan and buttons alike. */

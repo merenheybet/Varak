@@ -695,7 +695,13 @@ class Store:
             db.execute(
                 "UPDATE changes SET undone = ? WHERE id = ?", (int(back), row["id"])
             )
-            return dict(row)
+            first = db.execute(
+                "SELECT l.id AS line, p.number AS page FROM versions v"
+                " JOIN lines l ON l.id = v.line_id JOIN pages p ON p.id = l.page_id"
+                " WHERE v.change_id = ? ORDER BY p.number, l.place LIMIT 1",
+                (row["id"],),
+            ).fetchone()
+            return dict(row) | (dict(first) if first else {"line": None, "page": None})
 
     # Chat
 

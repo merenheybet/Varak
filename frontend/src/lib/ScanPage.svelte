@@ -110,10 +110,17 @@
 <style>
   .sheet {
     position: relative;
-    margin: 0 auto 12px;
-    background: var(--paper);
-    box-shadow: 0 1px 4px rgb(27 34 44 / 25%);
+    margin: 0 auto 14px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 20%), 0 2px 6px rgb(0 0 0 / 16%);
     cursor: pointer;
+  }
+
+  /* White paper would glow in a dark window. */
+  @media (prefers-color-scheme: dark) {
+    .sheet {
+      filter: brightness(0.86);
+    }
   }
 
   img {
@@ -135,7 +142,7 @@
   .checked {
     background: rgb(255 225 77 / 22%);
     border-radius: 3px;
-    box-shadow: 0 0 0 2px var(--checked-line);
+    box-shadow: 0 0 0 2px #9a5b00;
   }
 
   .shade {
@@ -143,13 +150,13 @@
   }
 
   .line {
-    background: rgb(9 136 66 / 7%);
+    background: rgb(0 112 224 / 8%);
   }
 
   /* Soft edges, because the position within the line is an estimate. */
   .word {
-    background: var(--hover);
+    background: rgb(0 112 224 / 26%);
     border-radius: 4px;
-    box-shadow: 0 0 6px 3px var(--hover);
+    box-shadow: 0 0 6px 3px rgb(0 112 224 / 26%);
   }
 </style>
