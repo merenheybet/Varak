@@ -1,6 +1,7 @@
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from ocrllm.ocr import straight
 from ocrllm.ocr.engines import PaddleEngine
 from ocrllm.ocr.straight import find_angle, turn
 
@@ -51,3 +52,15 @@ def test_page_without_text_is_left_alone(engine):
     blank = Image.new("RGB", (800, 1000), "white")
     assert find_angle(blank, engine.loaded, "mixed") == 0
     assert turn(blank, 0) is blank
+
+
+def test_decorated_titles_are_not_flipped_on_weak_evidence(engine, page, monkeypatch):
+    def readings(upright, flipped):
+        monkeypatch.setattr(
+            straight, "_both_ways", lambda strip, engine: [("a", upright), ("a", flipped)]
+        )
+        return find_angle(page, engine.loaded, "latin")
+
+    # Slightly surer upside down, but hardly readable either way.
+    assert readings(0.2, 0.4) == 0
+    assert readings(0.4, 0.8) == 180

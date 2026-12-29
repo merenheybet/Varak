@@ -120,13 +120,20 @@ def find_angle(image: Image.Image, load: Callable, script: str) -> float:
     strips = [_cut(pixels, box, angle) for *_, angle, box in chosen[:_SAMPLES]]
     if script == MIXED:
         script = _guess_script(strips[:3], load)
-    votes = 0
+    votes, seen, sure = 0, 0, 0.0
     for strip in strips:
         (_, upright), (_, flipped) = _both_ways(strip, load(script))
         votes += 1 if flipped > upright else -1
+        seen += 1
+        sure += flipped
         if abs(votes) > _SAMPLES // 2:
             break
-    upside_down = votes > 0
+    if sideways:
+        upside_down = votes > 0
+    else:
+        # Most pages lie the right way up, and decorated titles can hardly be read either
+        # way. So this takes three of four lines, and text that really could be read.
+        upside_down = votes >= max(3, seen / 2) and sure / seen > 0.5
     if script == "japanese" and sideways:
         # Lines standing up are normal here. They read from top to bottom.
         base = 0
