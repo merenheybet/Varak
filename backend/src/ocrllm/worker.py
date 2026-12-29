@@ -57,7 +57,7 @@ def _direction(polygon: list, script: str, aspect: float) -> str:
 
 
 def _build(task: Task):
-    from ocrllm.ocr.engines import ENGINES, PaddleEngine, PlacedEngine
+    from ocrllm.ocr.engines import ENGINES
     from ocrllm.ocr.mixed import AccurateEngine, MixedEngine
     from ocrllm.remote import RemoteReader
 
@@ -67,8 +67,7 @@ def _build(task: Task):
         return AccurateEngine()
     if not task.remote:
         return ENGINES[task.engine]()
-    better = LANGUAGES[task.language] in ("latin", "japanese", "mixed")
-    return PlacedEngine(RemoteReader(task.remote), PaddleEngine(6 if better else 5))
+    return AccurateEngine(lambda name: RemoteReader(task.remote, name))
 
 
 def _serve(pipe) -> None:

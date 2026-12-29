@@ -135,6 +135,20 @@ def crop(image: Image.Image, polygon: list[list[float]]) -> Image.Image:
     )
 
 
+def lines_of(text: str, likely: list[float] | None = None) -> list[Line]:
+    """The lines of a page's text. likely is how sure the model was of each character."""
+    result, start = [], 0
+    for row in text.splitlines(keepends=True):
+        certain = None
+        if likely is not None:
+            own = likely[start : start + len(row)]
+            certain = tuple(x for c, x in zip(row, own) if not c.isspace())
+        start += len(row)
+        if row.strip():
+            result.append(Line(row.strip(), certain=certain))
+    return result
+
+
 class VisionEngine:
     """A vision model reading the whole page, or each line found by PP-OCR."""
 
@@ -151,15 +165,7 @@ class VisionEngine:
         prompt = self._model.prompt
         if self._finder is None:
             page = fit_megapixels(image, self._model.page_megapixels)
-            text, likely = self._server.ask_with_certainty(prompt, page)
-            result, start = [], 0
-            for row in text.splitlines(keepends=True):
-                own = likely[start : start + len(row)]
-                start += len(row)
-                certain = tuple(x for c, x in zip(row, own) if not c.isspace())
-                if row.strip():
-                    result.append(Line(row.strip(), certain=certain))
-            return result
+            return lines_of(*self._server.ask_with_certainty(prompt, page))
         return [
             Line(
                 " ".join(self._server.ask(prompt, crop(image, found.polygon)).split()),

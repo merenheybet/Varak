@@ -60,6 +60,6 @@ PP-OCR gets most words wrong. Old Greek print should be read accurately instead.
 - Text that the model left out can only be marked if PP-OCR read it clearly. The app then
   keeps PP-OCR's line and marks all of it. On the test pages this brought back a skipped
   column (`ja-court`, 16.5 to 10.3 %) and added a printed "Digitized by Google".
-- Pages read by a server or cloud helper get no marks, as those do not report certainty
-  in a way that all of them share.
+- Pages read by a cloud service get no marks, as not all of them report certainty. Your own
+  server does, since version 0.12.
 - Pages read before version 0.8 have no marks until they are read again.

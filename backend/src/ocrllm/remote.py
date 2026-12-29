@@ -6,7 +6,8 @@ import httpx
 from PIL import Image
 
 from ocrllm.ocr.images import fit_megapixels
-from ocrllm.ocr.llama import chat_payload, read_stream
+from ocrllm.ocr.llama import chat_payload, read_stream, spread
+from ocrllm.ocr.models import MODELS
 
 READ_PAGE = """Transcribe the text on this page exactly as written, line by line, in \
 reading order. Start a new line where the page starts one. Keep old spellings, old \
@@ -89,6 +90,17 @@ class ServerModel:
                 raise RemoteError("The model gave no usable answer")
         return text
 
+    def ask_with_certainty(self, prompt: str, image=None) -> tuple[str, list[float] | None]:
+        """The answer, and how sure the model was of each character, if it tells."""
+        choice = self._complete(self._payload(prompt, image) | {"logprobs": True})[
+            "choices"
+        ][0]
+        if choice.get("finish_reason") == "length":
+            raise RemoteError("The answer was cut off")
+        text = choice["message"]["content"] or ""
+        pieces = (choice.get("logprobs") or {}).get("content")
+        return text, spread(text, pieces) if pieces else None
+
     def write(self, prompt: str) -> Iterator[str]:
         payload = self._payload(prompt) | {"stream": True}
         if not self.constrained:
@@ -122,28 +134,42 @@ def _check(answer: httpx.Response) -> None:
         raise RemoteError(f"The server answered with error {answer.status_code}")
 
 
-def connect(config: dict) -> ServerModel:
+def connect(config: dict, transport=None) -> ServerModel:
     if not config["url"]:
         raise RemoteError("Please enter the address of this server in the settings")
-    return ServerModel(config)
+    return ServerModel(config, transport)
 
 
 class RemoteReader:
     """Reads whole pages for PlacedEngine, which finds the positions on this computer."""
 
-    def __init__(self, config: dict):
-        self._model = connect(config)
+    def __init__(self, config: dict, wanted: str = "qwen-vision", transport=None):
+        """wanted is the model that would read the page on this computer."""
+        self._prompt, self._megapixels = READ_PAGE, MEGAPIXELS
+        self._certain = config.get("kind") == "server"
+        if wanted.startswith("nuqta") and self._certain:
+            offered = connect(config, transport)
+            try:
+                name = next((x for x in offered.models() if "nuqta" in x.lower()), None)
+            finally:
+                offered.close()
+            if name:
+                own = MODELS[wanted]
+                config = config | {"model": name}
+                self._prompt, self._megapixels = own.prompt, own.page_megapixels
+        self._model = connect(config, transport)
 
     def supports(self, script: str) -> bool:
         return True
 
     def read(self, image: Image.Image, script: str) -> list:
-        from ocrllm.ocr.engines import Line
+        from ocrllm.ocr.engines import lines_of
 
-        if image.width * image.height > MEGAPIXELS * 1_000_000:
-            image = fit_megapixels(image, MEGAPIXELS)
-        text = self._model.ask(READ_PAGE, image)
-        return [Line(row.strip()) for row in text.splitlines() if row.strip()]
+        if image.width * image.height > self._megapixels * 1_000_000:
+            image = fit_megapixels(image, self._megapixels)
+        if self._certain:
+            return lines_of(*self._model.ask_with_certainty(self._prompt, image))
+        return lines_of(self._model.ask(self._prompt, image))
 
     def close(self) -> None:
         self._model.close()

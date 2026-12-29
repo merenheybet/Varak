@@ -4,7 +4,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from ocrllm.remote import RemoteError, ServerModel
+from ocrllm.remote import RemoteError, RemoteReader, ServerModel
 
 PICTURE = Image.new("RGB", (20, 10))
 
@@ -91,3 +91,32 @@ def test_cloud_problems_are_explained():
         cloud(lambda request: httpx.Response(402)).ask("x")
     with pytest.raises(RemoteError, match="limit"):
         cloud(lambda request: httpx.Response(429)).ask("x")
+
+
+def test_own_server_reads_arabic_with_its_arabic_model():
+    asked = []
+
+    def handler(request):
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "qwen"}, {"id": "nuqta-x"}]})
+        body = json.loads(request.content)
+        asked.append((body.get("model"), body["messages"][0]["content"][-1]["text"]))
+        pieces = [{"token": "ab", "bytes": [97, 98], "logprob": 0.0}]
+        choice = {"message": {"content": "ab"}, "finish_reason": "stop"}
+        choice["logprobs"] = {"content": pieces}
+        return httpx.Response(200, json={"choices": [choice]})
+
+    config = {"url": "http://pc", "model": "", "key": "k", "kind": "server"}
+    for wanted in ("nuqta-small", "qwen-vision"):
+        reader = RemoteReader(config, wanted, httpx.MockTransport(handler))
+        [line] = reader.read(PICTURE, "arabic")
+        assert line.text == "ab" and line.certain == (1.0, 1.0)
+    assert asked[0][0] == "nuqta-x" and "Arabic" in asked[0][1]
+    assert asked[1][0] is None and asked[1][1].startswith("Transcribe the text on this page")
+
+
+def test_servers_without_certainty_still_work():
+    config = {"url": "http://pc", "model": "", "key": "", "kind": "server"}
+    transport = httpx.MockTransport(lambda request: reply("one\n\ntwo"))
+    lines = RemoteReader(config, transport=transport).read(PICTURE, "latin")
+    assert [(x.text, x.certain) for x in lines] == [("one", None), ("two", None)]

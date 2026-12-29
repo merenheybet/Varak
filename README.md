@@ -29,6 +29,7 @@ Models are downloaded into `models/` when they are first needed.
 | `backend/` | OCR, storage, search, chat. A local API, see its `openapi.json` |
 | `frontend/` | The interface, in Svelte. Knows only the API |
 | `shell/` | The desktop window, in Rust |
+| `remote/` | A small server for another computer that does the heavy reading |
 | `bench/` | Measures accuracy and speed of models and versions |
 
 Documents and edits are kept in `~/Library/Application Support/OCRLLM` on a Mac.
