@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocrllm.awake import Awake
 from ocrllm.remote import Offline
 from ocrllm.search import as_place, find_in, replacements
 
@@ -354,6 +355,7 @@ class Queue:
         self._finished = 0.0
         self._wake = threading.Event()
         self._stopping = False
+        self._awake = Awake()
         self.paused = store.remembered("paused") == "yes"
         # Why reading has paused by itself, if it has.
         self.reason: str | None = None
@@ -380,6 +382,7 @@ class Queue:
     def _run(self) -> None:
         while not self._stopping:
             page = None if self.paused else self._store.next_page(self.viewed)
+            self._awake.set(page is not None or any(not x.done() for x in self._running))
             if page is None:
                 self._wake.wait(1)
                 self._wake.clear()
@@ -396,6 +399,7 @@ class Queue:
                 self._running.add(self._pool.submit(self._work, page, engine))
             else:
                 self._work(page, engine)
+        self._awake.set(False)
 
     def _apply_rules(self, page: dict) -> None:
         """Makes the changes that were asked for before this page had been read."""

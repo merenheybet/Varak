@@ -316,6 +316,14 @@ class TestResult(BaseModel):
     models: list[str] = []
 
 
+class Backup(BaseModel):
+    """A copy of all texts, corrections and notes, without the scans."""
+
+    name: str
+    created: float
+    documents: int
+
+
 class QueueState(BaseModel):
     paused: bool
     reason: str | None = Field(

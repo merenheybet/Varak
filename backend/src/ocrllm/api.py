@@ -20,6 +20,7 @@ from pypdf.errors import PyPdfError
 
 from ocrllm import export, schemas
 from ocrllm.assistant import Assistant
+from ocrllm.backup import Backups
 from ocrllm.doubt import current_risks, level, origins
 from ocrllm.models import Models
 from ocrllm.ocr.images import load_page, page_aspects, unlock
@@ -193,6 +194,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         store, read or process.read, files, events.send, make_way=models.make_way, remote=settings.private, at_once=_pages_at_once(settings)
     )
     assistant = Assistant(store, models.helper, files, events.send)
+    backups = Backups(data / "backups", store)
 
     @asynccontextmanager
     async def lifespan(_):
@@ -201,10 +203,12 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
             store.settle_page_numbers(document["id"])
         queue.start()
         assistant.start()
+        backups.start()
         yield
         events.close()
         queue.stop()
         assistant.stop()
+        backups.stop()
         await asyncio.to_thread(models.close)
         if process:
             await asyncio.to_thread(process.close)
@@ -445,6 +449,26 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     def set_queue(state: schemas.QueueState):
         queue.pause(state.paused)
         return state
+
+    # Backups
+
+    @api.get("/backups", response_model=list[schemas.Backup])
+    def list_backups():
+        return backups.list()
+
+    @api.post("/backups/{name}/restore", status_code=204)
+    def restore_backup(name: str):
+        """Goes back to an earlier state. The present one is copied first."""
+        try:
+            backups.restore(name)
+        except FileNotFoundError:
+            raise HTTPException(404, "backup not found") from None
+        # Scans are not part of a backup, so those deleted since then stay deleted.
+        for document in store.documents():
+            if not (files / store.document(document["id"])["file"]).is_file():
+                store.delete_document(document["id"])
+        queue.wake()
+        events.send({"type": "document"})
 
     @api.put("/viewed", status_code=204)
     def set_viewed(viewed: schemas.Viewed):

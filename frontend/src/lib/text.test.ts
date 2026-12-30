@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Line, Page } from "./api";
-import { cut, followWord, piecesOf, shadesOf, splitLike, trimBoth, spotAt, toPoints, toUnits } from "./text";
+import {
+  onlyChange, cut, followWord, piecesOf, shadesOf, splitLike, trimBoth, spotAt, toPoints, toUnits } from "./text";
 
 const box = (l: number, t: number, r: number, b: number): [number, number][] => [
   [l, t],
@@ -98,5 +99,17 @@ describe("corrections", () => {
   it("split Japanese by character", () => {
     expect(splitLike(line(1, "京都", 0.1, [[0, 1], [1, 2]]), "東京都")).toEqual(["東", "京", "都"]);
     expect(splitLike(line(1, "a bc", 0.1, [[0, 1], [2, 4]]), " a  bd ")).toEqual(["a", "bd"]);
+  });
+});
+
+describe("onlyChange", () => {
+  it("finds the one word that was corrected", () => {
+    expect(onlyChange(["Der", "(Mü11er,", "kam"], ["Der", "(Müller,", "kam"])).toBeNull();
+    expect(onlyChange(["Der", "(Muller,", "kam"], ["Der", "(Müller,", "kam"])).toEqual(["Muller", "Müller"]);
+  });
+  it("leaves out short words and larger changes", () => {
+    expect(onlyChange(["dcr", "Tag"], ["der", "Tag"])).toBeNull();
+    expect(onlyChange(["eine", "Zeitnng"], ["seine", "Zeitung"])).toBeNull();
+    expect(onlyChange(["ein", "Wort"], ["ein"])).toBeNull();
   });
 });

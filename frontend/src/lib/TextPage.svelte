@@ -233,6 +233,19 @@
             onkeydown={(event) => key(event, line)}
             onblur={() => finish(line)}
           ></textarea>
+          {#if line.original && line.original !== draft}
+            <!-- Without the default action, the line stays open. -->
+            <button
+              class="plain origin"
+              title="Use what was read from the scan"
+              dir={line.direction === "rtl" ? "rtl" : "ltr"}
+              onmousedown={(event) => event.preventDefault()}
+              onclick={() => {
+                draft = line.original;
+                editor.drafted(line, draft);
+              }}><small>Read as</small> <bdi>{line.original}</bdi></button
+            >
+          {/if}
         {:else}
           <div
             class="text"
@@ -386,9 +399,26 @@
     border-radius: 6px;
   }
 
-  .row > :last-child {
+  .row > :not(.number) {
     flex: 1;
     min-width: 0;
+  }
+
+  .row:has(textarea) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .row > .origin {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 24px;
+    padding: 0 16px 0 56px;
+    font-weight: 400;
+    color: var(--secondary);
+    white-space: normal;
+    text-align: start;
   }
 
   .row:hover {

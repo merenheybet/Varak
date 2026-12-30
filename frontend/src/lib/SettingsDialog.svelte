@@ -17,7 +17,38 @@
   let busy = $state(false);
   let results = $state<Partial<Record<Name, { ok: boolean; message: string }>>>({});
 
-  onMount(() => dialog.showModal());
+  let backups = $state.raw<Awaited<ReturnType<typeof api.backups>>>([]);
+  let chosen = $state("");
+
+  onMount(() => {
+    dialog.showModal();
+    void editor.try(async () => {
+      backups = await api.backups();
+      chosen = backups[0]?.name ?? "";
+    });
+  });
+
+  const when = (backup: (typeof backups)[number]) =>
+    `${new Date(backup.created * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}, ` +
+    `${backup.documents} ${backup.documents === 1 ? "document" : "documents"}` +
+    (backup.name.includes("before-restore") ? ", before going back" : "");
+
+  function restore() {
+    const backup = backups.find((b) => b.name === chosen);
+    if (!backup) return;
+    dialog.close();
+    editor.alert = {
+      title: "Go back to this backup?",
+      text: `All texts, corrections, highlights and chats become as they were on ${when(backup)}. The present state is kept as a backup too.`,
+      action: "Go Back",
+      run: () =>
+        void editor.try(async () => {
+          await api.restore(backup.name);
+          await editor.refresh();
+          editor.say("The backup is in place");
+        }),
+    };
+  }
 
   /** key null keeps the saved key, an empty one removes it. */
   async function save(name: Name, key: string | null) {
@@ -51,6 +82,22 @@
     Everything runs on this computer unless you choose otherwise when you open a file, read a
     page again or ask in the chat. Only then are page images or text sent out.
   </p>
+
+  <section>
+    <h3>Backups</h3>
+    <p class="hint">
+      Every day, the app copies all texts, corrections and notes, and keeps the last seven
+      copies. The scans are not in them, so please keep your original files.
+    </p>
+    {#if backups.length}
+      <div class="row">
+        <select aria-label="Backup" bind:value={chosen}>
+          {#each backups as backup (backup.name)}<option value={backup.name}>{when(backup)}</option>{/each}
+        </select>
+        <button type="button" onclick={restore}>Go Back…</button>
+      </div>
+    {:else}<p>The first one is made soon after the start.</p>{/if}
+  </section>
 
   {@render form("server")}
   {@render form("cloud")}
@@ -132,7 +179,8 @@
     font-size: 13px;
   }
 
-  form {
+  form,
+  section {
     display: grid;
     gap: 10px;
     margin-top: 14px;

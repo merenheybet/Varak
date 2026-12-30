@@ -22,6 +22,7 @@ import {
 import {
   cut,
   followWord,
+  onlyChange,
   placesOf,
   splitLike,
   trimBoth,
@@ -109,6 +110,8 @@ class Editor {
   paused = $state(false);
   connected = $state(true);
   notice = $state<string | null>(null);
+  /** Something the notice offers to do. */
+  offer = $state.raw<{ title: string; run: () => void } | null>(null);
 
   #loading = new Map<number, Promise<void>>();
   /** The page that was last in view, for each document. */
@@ -337,10 +340,35 @@ class Editor {
     await this.#next();
   }
 
-  say(text: string): void {
+  say(text: string, offer: { title: string; run: () => void } | null = null): void {
     this.notice = text;
+    this.offer = offer;
     clearTimeout(this.#noticeTimer);
-    this.#noticeTimer = window.setTimeout(() => (this.notice = null), 5000);
+    // An offer takes longer to read and to decide on.
+    this.#noticeTimer = window.setTimeout(() => (this.notice = null), offer ? 12_000 : 5000);
+  }
+
+  /** After a word was corrected by hand, offers the same for its other occurrences. */
+  async #offerOthers(line: Line, text: string): Promise<void> {
+    const id = this.id;
+    const change = onlyChange(wordsOf(line), splitLike(line, text));
+    // While checking marked words, there is a button for this.
+    if (!id || !change || this.checking) return;
+    const [from, to] = change;
+    const found = await api.search(id, from).catch(() => []);
+    const exact = found.filter((match) => match.exact);
+    if (!exact.length || this.id !== id) return;
+    const places = exact.length === 1 ? "1 more place" : `${exact.length} more places`;
+    this.say(`“${from}” is in ${places}`, {
+      title: `Change to “${to}”`,
+      run: () =>
+        void (async () => {
+          const doc = this.docs.find((d) => d.id === id);
+          const unread = doc?.pages.some((p) => p.status === "queued" || p.status === "running");
+          if (this.id === id && (await this.replace(to, placesOf(exact), unread ? from : null)))
+            this.say(`Changed ${places}. Undo takes it back.`);
+        })(),
+    });
   }
 
   /** Runs work and shows a message if it fails. */
@@ -574,6 +602,7 @@ class Editor {
       if (page) {
         this.drafted(line, page.lines.find((l) => l.id === line.id)?.text ?? text, true);
         this.pages.set(page.number, page);
+        void this.#offerOthers(line, text.trim());
       } else this.#reloadPages();
       if (this.selection?.line === line.id) this.selection = null;
       this.#doubtsChanged();
@@ -582,6 +611,15 @@ class Editor {
     })();
     this.#saving = work;
     return work;
+  }
+
+  /** Whether the text of an open line differs from the saved one. */
+  isDraft(id: number, text: string): boolean {
+    for (const page of this.pages.values()) {
+      const line = page.lines.find((l) => l.id === id);
+      if (line) return line.text !== text;
+    }
+    return false;
   }
 
   /** Waits until the last correction has arrived. */

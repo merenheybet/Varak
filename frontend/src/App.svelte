@@ -151,7 +151,20 @@
   {#if !editor.connected}
     <div class="notice bad" role="alert">The connection to the backend was lost. Trying again…</div>
   {:else if editor.notice}
-    <div class="notice float" role="status">{editor.notice}</div>
+    <div class="notice float" role="status">
+      <span>{editor.notice}</span>
+      {#if editor.offer}
+        <button
+          class="main"
+          onclick={() => {
+            const { run } = editor.offer!;
+            editor.notice = null;
+            run();
+          }}>{editor.offer.title}</button
+        >
+        <button class="plain" aria-label="No, thank you" title="No, Thank You" onclick={() => (editor.notice = null)}><Icon name="close" size={12} /></button>
+      {/if}
+    </div>
   {/if}
   {#if dragging}<div class="drop">Drop to open</div>{/if}
 </div>
@@ -273,7 +286,10 @@
     left: 50%;
     top: 60px;
     z-index: 20;
-    max-width: min(560px, 90vw);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(640px, 90vw);
     transform: translateX(-50%);
     padding: 10px 18px;
     animation: drop 180ms ease-out;

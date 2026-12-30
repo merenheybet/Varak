@@ -97,6 +97,16 @@ export function followWord(
   };
 }
 
+/** The one word that a correction has replaced, or null if more or less has changed. */
+export function onlyChange(before: string[], after: string[]): [string, string] | null {
+  if (before.length !== after.length) return null;
+  const places = before.flatMap((word, index) => (word === after[index] ? [] : [index]));
+  if (places.length !== 1) return null;
+  const [from, to] = trimBoth(before[places[0]!]!, after[places[0]!]!);
+  // Short words are often right elsewhere, and numbers nearly always.
+  return [...from].length > 3 && !/\d/.test(from) ? [from, to] : null;
+}
+
 /** Leaves out punctuation that both have at their ends, to find the word elsewhere too. */
 export function trimBoth(from: string, to: string): [string, string] {
   const [a, b] = [[...from], [...to]];

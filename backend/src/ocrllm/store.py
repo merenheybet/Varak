@@ -92,6 +92,10 @@ class Store:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA foreign_keys = ON")
+        self._update()
+
+    def _update(self) -> None:
+        """Brings a database of an earlier version up to date, and ends old work."""
         self._db.executescript(_SCHEMA)
         old = {row["name"] for row in self._db.execute("PRAGMA table_info(documents)")}
         if "handwritten" in old:
@@ -114,6 +118,20 @@ class Store:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+    def copy_to(self, path: Path) -> None:
+        with self._lock:
+            target = sqlite3.connect(path)
+            try:
+                self._db.backup(target)
+            finally:
+                target.close()
+
+    def take_from(self, source: sqlite3.Connection) -> None:
+        """Replaces everything by the content of another database."""
+        with self._lock:
+            source.backup(self._db)
+            self._update()
 
     @contextmanager
     def _write(self):

@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from ocrllm.api import _trim, create_app
+from ocrllm.backup import Backups
+from ocrllm.store import Store
 
 BOX = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.2], [0.1, 0.2]]
 LOW = [[x, y + 0.2] for x, y in BOX]
@@ -519,3 +521,23 @@ def test_highlights(client, document):
     assert client.patch(url, json={"color": "brown"}).status_code == 422
     assert client.delete(url).json()["lines"][0]["highlights"] == []
     assert client.delete(url).status_code == 404
+
+
+def test_going_back_to_a_backup(client, document, tmp_path):
+    line = client.get(f"{document}/pages/1").json()["lines"][0]
+    assert client.get("/api/v1/backups").json() == []
+    store = Store(tmp_path / "ocrllm.db")
+    Backups(tmp_path / "backups", store).make()
+    store.close()
+    [backup] = client.get("/api/v1/backups").json()
+    edit = {"text": "changed", "expected": line["text"]}
+    client.patch(f"/api/v1/lines/{line['id']}", json=edit)
+    url = f"/api/v1/backups/{backup['name']}/restore"
+    assert client.post(url).status_code == 204
+    assert client.get(f"{document}/pages/1").json()["lines"][0]["text"] == line["text"]
+    assert client.post("/api/v1/backups/nothing/restore").status_code == 404
+    # Without its scan, a document cannot be shown.
+    for file in (tmp_path / "files").iterdir():
+        file.unlink()
+    assert client.post(url).status_code == 204
+    assert client.get("/api/v1/documents").json() == []

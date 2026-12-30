@@ -29,6 +29,7 @@
 
 <!-- On one line of code, or the browser would add spaces between words. -->
 <span data-line={line.id} data-start={start} class={{ edited: line.edited }}
+  title={line.edited && line.original !== line.text ? `Read as: ${line.original}` : null}
   >{#each pieces as piece, index (index)}{#if piece.word < 0}{@render shaded(piece)}{:else}<span
         data-word={piece.word}
         class={{

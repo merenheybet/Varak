@@ -134,6 +134,8 @@ export const api = {
   reject: (message: number) => json<Message>("POST", `/messages/${message}/reject`),
   assistant: () => json<Schemas["AssistantState"]>("GET", "/assistant"),
   prepare: () => call("POST", "/assistant/prepare"),
+  backups: () => json<Schemas["Backup"][]>("GET", "/backups"),
+  restore: (name: string) => call("POST", `/backups/${name}/restore`),
   settings: () => json<Settings>("GET", "/settings"),
   setHelper: (name: "server" | "cloud", change: Schemas["ServerChange"]) =>
     json<Settings>("PUT", `/settings/${name}`, change),

@@ -35,10 +35,12 @@ interface Command {
   typing?: boolean;
 }
 
-/** In a field that is being typed in, this means the typing. */
+/** In a field with something typed, this means the typing. Otherwise the last change. */
 function undoOrRedo(back: boolean): void {
-  if (document.activeElement?.matches("input, textarea"))
-    document.execCommand(back ? "undo" : "redo");
+  const field = document.activeElement;
+  // After Return, the next line is open already, but nothing has been typed there yet.
+  const untouched = field instanceof HTMLTextAreaElement && field.dataset.edits && !editor.isDraft(Number(field.dataset.edits), field.value);
+  if (field?.matches("input, textarea") && !untouched) document.execCommand(back ? "undo" : "redo");
   else void editor.step(back);
 }
 

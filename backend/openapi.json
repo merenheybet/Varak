@@ -660,6 +660,61 @@
     }
    }
   },
+  "/api/v1/backups": {
+   "get": {
+    "summary": "List Backups",
+    "operationId": "list_backups_api_v1_backups_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Backup"
+         },
+         "type": "array",
+         "title": "Response List Backups Api V1 Backups Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/backups/{name}/restore": {
+   "post": {
+    "summary": "Restore Backup",
+    "description": "Goes back to an earlier state. The present one is copied first.",
+    "operationId": "restore_backup_api_v1_backups__name__restore_post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/viewed": {
    "put": {
     "summary": "Set Viewed",
@@ -1725,6 +1780,30 @@
      "ready"
     ],
     "title": "AssistantState"
+   },
+   "Backup": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "documents": {
+      "type": "integer",
+      "title": "Documents"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "created",
+     "documents"
+    ],
+    "title": "Backup",
+    "description": "A copy of all texts, corrections and notes, without the scans."
    },
    "Body_add_document_api_v1_documents_post": {
     "properties": {
