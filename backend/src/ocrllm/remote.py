@@ -21,6 +21,16 @@ class RemoteError(RuntimeError):
     """A problem the user can do something about, in plain words."""
 
 
+class Offline(RemoteError):
+    """The server is gone, which says nothing about the page that was sent."""
+
+
+def _gone(host: str, problem: httpx.TransportError) -> RemoteError:
+    # A page that takes too long is a problem of that page.
+    kind = RemoteError if isinstance(problem, httpx.ReadTimeout) else Offline
+    return kind(f"The server at {host} cannot be reached")
+
+
 class ServerModel:
     """Any server with an OpenAI-style API: llama-server on another computer, or a cloud."""
 
@@ -42,7 +52,7 @@ class ServerModel:
             answer = self._client.request(method, path, **options)
         except httpx.TransportError as problem:
             host = self._client.base_url.host
-            raise RemoteError(f"The server at {host} cannot be reached") from problem
+            raise _gone(host, problem) from problem
         _check(answer)
         return answer
 
@@ -81,7 +91,7 @@ class ServerModel:
             return self._client.post(path, json=payload)
         except httpx.TransportError as problem:
             host = self._client.base_url.host
-            raise RemoteError(f"The server at {host} cannot be reached") from problem
+            raise _gone(host, problem) from problem
 
     def ask(self, prompt: str, image=None, schema: dict | None = None) -> str:
         payload = self._payload(prompt, image, schema)

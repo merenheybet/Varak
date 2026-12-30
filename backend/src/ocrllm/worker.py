@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocrllm.remote import Offline
 from ocrllm.search import as_place, find_in, replacements
 
 LANGUAGES = {
@@ -170,7 +171,8 @@ def _serve(pipe) -> None:
             except Exception as problem:
                 known = isinstance(problem, RemoteError)
                 text = str(problem) if known else f"{type(problem).__name__}: {problem}"
-                answer = key, "error", text[:500]
+                kind = "offline" if isinstance(problem, Offline) else "error"
+                answer = key, kind, text[:500]
         with sending:
             pipe.send(answer)
 
@@ -263,6 +265,8 @@ class OcrProcess:
                     self._timer.daemon = True
                     self._timer.start()
                     self._quiet.notify_all()
+        if kind == "offline":
+            raise Offline(value)
         if kind == "error":
             raise RuntimeError(value)
         return value
@@ -351,6 +355,8 @@ class Queue:
         self._wake = threading.Event()
         self._stopping = False
         self.paused = store.remembered("paused") == "yes"
+        # Why reading has paused by itself, if it has.
+        self.reason: str | None = None
         self.viewed: tuple[str, int] | None = None
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -363,6 +369,13 @@ class Queue:
     def stop(self) -> None:
         self._stopping = True
         self._wake.set()
+
+    def pause(self, now: bool, reason: str | None = None) -> None:
+        """Remembers the pause, so that it outlasts the app."""
+        self.paused, self.reason = now, reason
+        self._store.remember("paused", "yes" if now else "no")
+        self._report({"type": "queue"})
+        self.wake()
 
     def _run(self) -> None:
         while not self._stopping:
@@ -452,6 +465,11 @@ class Queue:
             self._store.set_status(page["id"], "done", seconds=seconds)
             shape = {"angle": result["angle"], "aspect": result["aspect"]}
             self._tell(page, "done", seconds=seconds, **shape)
+        except Offline as problem:
+            # The other pages would fail as well, so this one waits with them.
+            self._store.set_status(page["id"], "queued")
+            self._tell(page, "queued")
+            self.pause(True, str(problem))
         except Exception as problem:
             # The document may have been deleted while it was being read.
             self._store.set_status(page["id"], "failed", error=str(problem))

@@ -437,14 +437,11 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
 
     @api.get("/queue", response_model=schemas.QueueState)
     def get_queue():
-        return {"paused": queue.paused}
+        return {"paused": queue.paused, "reason": queue.reason}
 
     @api.put("/queue", response_model=schemas.QueueState)
     def set_queue(state: schemas.QueueState):
-        queue.paused = state.paused
-        store.remember("paused", "yes" if state.paused else "no")
-        queue.wake()
-        events.send({"type": "queue"})
+        queue.pause(state.paused)
         return state
 
     @api.put("/viewed", status_code=204)

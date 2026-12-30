@@ -1087,6 +1087,11 @@ export interface components {
         QueueState: {
             /** Paused */
             paused: boolean;
+            /**
+             * Reason
+             * @description Why reading has paused by itself, if it has
+             */
+            reason?: string | null;
         };
         /** ReadAgain */
         ReadAgain: {

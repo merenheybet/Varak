@@ -318,6 +318,9 @@ class TestResult(BaseModel):
 
 class QueueState(BaseModel):
     paused: bool
+    reason: str | None = Field(
+        default=None, description="Why reading has paused by itself, if it has"
+    )
 
 
 class Viewed(BaseModel):

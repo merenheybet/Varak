@@ -25,7 +25,7 @@ def test_backend_ends_with_its_parent(tmp_path):
                 break
             except httpx.TransportError:
                 time.sleep(0.1)
-        assert answer.json() == {"paused": False}
+        assert answer.json() == {"paused": False, "reason": None}
         process.stdin.close()
         assert process.wait(10) == 0
     finally:

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from ocrllm.remote import Offline
 from ocrllm.store import Store
 from ocrllm.worker import OcrProcess, Queue, Task, choose_engine
 
@@ -127,3 +128,36 @@ def test_queue_sends_several_pages_but_reads_one_at_a_time_here(tmp_path):
     assert states == ["done"] * 6 + ["failed", "done"]
     assert most["server"] in (2, 3) and most["here"] == 1 and most["mixed"] == 1
     store.close()
+
+
+def test_reading_pauses_when_the_server_is_gone(tmp_path):
+    store, told, gone = Store(tmp_path / "a.db"), [], [True]
+    document = store.add_document("a.pdf", "a", "de", False, [0.7] * 3, reader="server")
+    line = {"text": "a", "polygon": [[0, 0], [1, 1]], "confidence": None, "direction": "ltr"}
+    line |= {"doubts": [], "block": None, "kind": "text"}
+
+    def read(task):
+        if gone[0]:
+            raise Offline("The server cannot be reached")
+        return {"lines": [line], "angle": 0.0, "aspect": 0.7}
+
+    queue = Queue(store, read, tmp_path, told.append, remote=lambda name: {"url": "x"}, at_once=lambda name: 2)
+    queue.start()
+
+    def status():
+        return [page["status"] for page in store.document(document)["pages"]]
+
+    def until(done):
+        limit = time.monotonic() + 5
+        while not done() and time.monotonic() < limit:
+            time.sleep(0.02)
+        assert done()
+
+    until(lambda: queue.paused and status() == ["queued"] * 3)
+    assert queue.reason == "The server cannot be reached"
+    assert store.remembered("paused") == "yes" and {"type": "queue"} in told
+    gone[0] = False
+    queue.pause(False)
+    until(lambda: status() == ["done"] * 3)
+    assert queue.reason is None
+    queue.stop()

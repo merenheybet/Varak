@@ -2882,6 +2882,18 @@
      "paused": {
       "type": "boolean",
       "title": "Paused"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason",
+      "description": "Why reading has paused by itself, if it has"
      }
     },
     "type": "object",
