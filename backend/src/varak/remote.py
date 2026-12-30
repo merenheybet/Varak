@@ -7,9 +7,9 @@ from contextlib import nullcontext
 import httpx
 from PIL import Image
 
-from ocrllm.ocr.images import fit_megapixels
-from ocrllm.ocr.llama import chat_payload, read_stream, spread
-from ocrllm.ocr.models import MODELS
+from varak.ocr.images import fit_megapixels
+from varak.ocr.llama import chat_payload, read_stream, spread
+from varak.ocr.models import MODELS
 
 READ_PAGE = """Transcribe the text on this page exactly as written, line by line, in \
 reading order. Start a new line where the page starts one. Keep old spellings, old \
@@ -190,7 +190,7 @@ class RemoteReader:
         return True
 
     def read(self, image: Image.Image, script: str) -> list:
-        from ocrllm.ocr.engines import lines_of
+        from varak.ocr.engines import lines_of
 
         if image.width * image.height > self._megapixels * 1_000_000:
             image = fit_megapixels(image, self._megapixels)

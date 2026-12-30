@@ -5,8 +5,8 @@
     <UseWPF>true</UseWPF>
     <!-- Lets it be built on a Mac too. It only runs on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <AssemblyName>OCRLLM</AssemblyName>
-    <RootNamespace>Ocrllm</RootNamespace>
+    <AssemblyName>Varak</AssemblyName>
+    <RootNamespace>Varak</RootNamespace>
     <Version>0.18.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

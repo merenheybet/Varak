@@ -1,9 +1,9 @@
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from ocrllm.ocr import straight
-from ocrllm.ocr.engines import PaddleEngine
-from ocrllm.ocr.straight import find_angle, turn
+from varak.ocr import straight
+from varak.ocr.engines import PaddleEngine
+from varak.ocr.straight import find_angle, turn
 
 ROWS = [
     "The committee met again on Tuesday morning to discuss",

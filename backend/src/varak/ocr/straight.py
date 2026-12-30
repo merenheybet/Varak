@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from ocrllm.ocr.scripts import MIXED, script_of
+from varak.ocr.scripts import MIXED, script_of
 
 # Detecting lines needs far less detail than reading them.
 _SIDE = 1600

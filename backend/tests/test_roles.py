@@ -1,4 +1,4 @@
-from ocrllm.roles import mark, offset, printed_number
+from varak.roles import mark, offset, printed_number
 
 
 def row(text, top, left=0.1, right=0.9):

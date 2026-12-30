@@ -1,4 +1,4 @@
-# OCRLLM design
+# Varak design
 
 Date: 2026-12-25
 Status: awaiting review of the written spec

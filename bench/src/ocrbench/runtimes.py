@@ -1,7 +1,7 @@
 """LLM runtimes used for correction. Each answers one prompt with JSON."""
 
-from ocrllm.ocr.llama import LlamaServer
-from ocrllm.ocr.models import MODELS
+from varak.ocr.llama import LlamaServer
+from varak.ocr.models import MODELS
 
 
 class LlamaRuntime:

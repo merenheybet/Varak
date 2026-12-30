@@ -77,7 +77,7 @@
 </script>
 
 <dialog bind:this={dialog} onclose={close}>
-  <h2>OCRLLM Settings</h2>
+  <h2>Varak Settings</h2>
   <p>
     Everything runs on this computer unless you choose otherwise when you open a file, read a
     page again or ask in the chat. Only then are page images or text sent out.

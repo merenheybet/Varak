@@ -1,8 +1,8 @@
 import numpy as np
 
-from ocrllm.ocr.engines import Reading
-from ocrllm.ocr.mixed import choose
-from ocrllm.ocr.scripts import line_script, main_script, script_of
+from varak.ocr.engines import Reading
+from varak.ocr.mixed import choose
+from varak.ocr.scripts import line_script, main_script, script_of
 
 
 class Sure:

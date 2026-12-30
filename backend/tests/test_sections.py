@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 
-from ocrllm.ocr.blocks import Block, sort_into
-from ocrllm.positions import word_boxes
-from ocrllm.sections import sections
+from varak.ocr.blocks import Block, sort_into
+from varak.positions import word_boxes
+from varak.sections import sections
 
 
 def box(left, top, right, bottom):

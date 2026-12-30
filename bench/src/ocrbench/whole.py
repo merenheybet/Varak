@@ -1,9 +1,9 @@
 """The app's own two ways of reading, with the language left open."""
 
-from ocrllm.ocr.engines import PaddleEngine
-from ocrllm.ocr.mixed import AccurateEngine, MixedEngine
-from ocrllm.ocr.scripts import MIXED
-from ocrllm.ocr.straight import find_angle, turn
+from varak.ocr.engines import PaddleEngine
+from varak.ocr.mixed import AccurateEngine, MixedEngine
+from varak.ocr.scripts import MIXED
+from varak.ocr.straight import find_angle, turn
 
 
 class Whole:

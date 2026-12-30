@@ -1,4 +1,4 @@
-"""Starts the backend: python -m ocrllm"""
+"""Starts the backend: python -m varak"""
 
 import argparse
 import json
@@ -9,9 +9,9 @@ import threading
 from pathlib import Path
 
 import uvicorn
-from platformdirs import user_data_dir
 
-from ocrllm.api import create_app
+from varak.api import create_app
+from varak.places import data_folder
 
 
 class Server(uvicorn.Server):
@@ -33,12 +33,12 @@ class Server(uvicorn.Server):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="ocrllm")
+    parser = argparse.ArgumentParser(prog="varak")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument(
         "--data",
         type=Path,
-        default=os.environ.get("OCRLLM_DATA") or user_data_dir("OCRLLM", appauthor=False),
+        default=data_folder(),
     )
     parser.add_argument(
         "--openapi", action="store_true", help="print the API contract and stop"
@@ -49,7 +49,7 @@ def main() -> None:
     args = parser.parse_args()
     # The token arrives in the environment, because other users of this computer
     # can see command lines.
-    token = os.environ.get("OCRLLM_TOKEN") or secrets.token_urlsafe(32)
+    token = os.environ.get("VARAK_TOKEN") or secrets.token_urlsafe(32)
     if args.openapi:
         import tempfile
 
@@ -58,7 +58,7 @@ def main() -> None:
         json.dump(contract, sys.stdout, indent=1, ensure_ascii=False)
         print()
         return
-    if not os.environ.get("OCRLLM_TOKEN"):
+    if not os.environ.get("VARAK_TOKEN"):
         print(f"token: {token}", flush=True)
     app = create_app(args.data, token)
     server = Server(

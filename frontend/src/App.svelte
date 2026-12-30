@@ -32,15 +32,15 @@
   onMount(() => {
     // The window around the app can have a menu bar, which sends its commands here.
     const command = (event: Event) => run((event as CustomEvent<string>).detail);
-    addEventListener("ocrllm-command", command);
+    addEventListener("varak-command", command);
     // A file that was given to the app from outside, such as from the Finder.
     const given = (event: Event) => {
       dropped = (event as CustomEvent<File>).detail;
       editor.sheet = "open";
     };
-    addEventListener("ocrllm-file", given);
+    addEventListener("varak-file", given);
     // Before the window closes, a line that is still being typed in is saved.
-    const shell = (window as { OCRLLM?: { finish?: () => Promise<void> } }).OCRLLM;
+    const shell = (window as { Varak?: { finish?: () => Promise<void> } }).Varak;
     if (shell)
       shell.finish = async () => {
         (document.activeElement as HTMLElement | null)?.blur();
@@ -49,14 +49,14 @@
     const stop = editor.start();
     return () => {
       stop();
-      removeEventListener("ocrllm-command", command);
-      removeEventListener("ocrllm-file", given);
+      removeEventListener("varak-command", command);
+      removeEventListener("varak-file", given);
     };
   });
 
   // The menu bar is made from the same list as everything else.
   $effect(() => {
-    const shell = (window as { OCRLLM?: { menu?: (menus: unknown) => void } }).OCRLLM;
+    const shell = (window as { Varak?: { menu?: (menus: unknown) => void } }).Varak;
     shell?.menu?.(menus());
   });
 

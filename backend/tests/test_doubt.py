@@ -1,6 +1,6 @@
 import pytest
 
-from ocrllm.doubt import (
+from varak.doubt import (
     certainties,
     current_risks,
     differing,
@@ -10,7 +10,7 @@ from ocrllm.doubt import (
     page_risks,
     risk_of_two,
 )
-from ocrllm.ocr.engines import Line, place, share_certainty
+from varak.ocr.engines import Line, place, share_certainty
 
 
 def test_words_that_were_read_differently():

@@ -3,9 +3,9 @@
 import time
 
 from ocrbench.pages import load_image
-from ocrllm.ocr.images import fit_megapixels
-from ocrllm.ocr.llama import LlamaServer
-from ocrllm.ocr.models import MODELS
+from varak.ocr.images import fit_megapixels
+from varak.ocr.llama import LlamaServer
+from varak.ocr.models import MODELS
 
 
 def model_for(script: str) -> str:

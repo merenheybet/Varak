@@ -3,7 +3,7 @@ import platform
 import time
 import pytest
 
-from ocrllm.neural import NeuralModel, _tidy
+from varak.neural import NeuralModel, _tidy
 
 
 def fake_serve(pipe):

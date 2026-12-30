@@ -9,13 +9,13 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Win32;
 
-namespace Ocrllm;
+namespace Varak;
 
 internal static class Program
 {
     // The same folder in which the backend keeps the documents.
-    public static readonly string Folder = Environment.GetEnvironmentVariable("OCRLLM_DATA") is { Length: > 0 } own ? own
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OCRLLM");
+    public static readonly string Folder = Environment.GetEnvironmentVariable("VARAK_DATA") is { Length: > 0 } own ? own
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Varak");
 
     public static void Log(Exception problem)
     {
@@ -47,7 +47,7 @@ internal static class Program
                 var text = problem is WebView2RuntimeNotFoundException
                     ? "The WebView2 runtime of Microsoft is missing. Install it with:\n\nwinget install Microsoft.EdgeWebView2Runtime"
                     : $"{problem.Message}\n\nDetails are in the files app.log and backend.log in {Folder}";
-                MessageBox.Show(window, text, "OCRLLM cannot start", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(window, text, "Varak cannot start", MessageBoxButton.OK, MessageBoxImage.Error);
                 app.Shutdown(1);
             }
         };
@@ -64,7 +64,7 @@ internal sealed class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "OCRLLM";
+        Title = "Varak";
         (Width, Height, MinWidth, MinHeight) = (1440, 900, 760, 480);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         // The interface fills the whole frame and draws its own buttons. A narrow edge stays
@@ -94,7 +94,7 @@ internal sealed class MainWindow : Window
     {
         try
         {
-            var work = page.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate", """{"expression":"window.OCRLLM.finish?.()","awaitPromise":true}""");
+            var work = page.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate", """{"expression":"window.Varak.finish?.()","awaitPromise":true}""");
             await Task.WhenAny(work, Task.Delay(5000));
         }
         catch (Exception problem) { Program.Log(problem); }
@@ -134,7 +134,7 @@ internal sealed class MainWindow : Window
         settings.IsPasswordAutosaveEnabled = false;
         settings.IsGeneralAutofillEnabled = false;
         settings.IsNonClientRegionSupportEnabled = true;
-        settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("OCRLLM_DEBUG") != null;
+        settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("VARAK_DEBUG") != null;
 
         // The interface gets the address of the backend, so that both belong together for the
         // browser. Its files come from the program folder and never reach the backend.
@@ -157,7 +157,7 @@ internal sealed class MainWindow : Window
         core.WebMessageReceived += Asked;
         core.ProcessFailed += (_, e) => { Program.Log(new InvalidOperationException($"The page failed: {e.ProcessFailedKind}")); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) core.Reload(); };
         await core.AddScriptToExecuteOnDocumentCreatedAsync($$"""
-            window.OCRLLM = { url: "", token: "{{backend.Token}}",
+            window.Varak = { url: "", token: "{{backend.Token}}",
               window: (what) => chrome.webview.postMessage({ do: what }),
               save: (name, data) => new Promise((done, failed) => {
                 const id = Math.random();
@@ -219,6 +219,6 @@ internal sealed class MainWindow : Window
     private void Give(string file)
     {
         var (name, data) = (JsonSerializer.Serialize(Path.GetFileName(file)), Convert.ToBase64String(File.ReadAllBytes(file)));
-        page.CoreWebView2.ExecuteScriptAsync($$"""dispatchEvent(new CustomEvent("ocrllm-file", { detail: new File([Uint8Array.from(atob("{{data}}"), (c) => c.charCodeAt(0))], {{name}}) }))""");
+        page.CoreWebView2.ExecuteScriptAsync($$"""dispatchEvent(new CustomEvent("varak-file", { detail: new File([Uint8Array.from(atob("{{data}}"), (c) => c.charCodeAt(0))], {{name}}) }))""");
     }
 }

@@ -1,4 +1,4 @@
-from ocrllm.locks import Lock
+from varak.locks import Lock
 
 
 def test_one_holder_at_a_time(tmp_path):

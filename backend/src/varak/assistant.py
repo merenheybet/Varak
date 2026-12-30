@@ -8,13 +8,13 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
-from ocrllm.ocr.engines import crop
-from ocrllm.ocr.images import load_page
-from ocrllm.ocr.straight import turn
-from ocrllm.remote import RemoteError, flat_schema
-from ocrllm.search import as_place, find_in, replacements
-from ocrllm.splits import keep_whole
-from ocrllm.store import Conflict, Missing, Store
+from varak.ocr.engines import crop
+from varak.ocr.images import load_page
+from varak.ocr.straight import turn
+from varak.remote import RemoteError, flat_schema
+from varak.search import as_place, find_in, replacements
+from varak.splits import keep_whole
+from varak.store import Conflict, Missing, Store
 
 ACTIONS = (
     "change_selection",

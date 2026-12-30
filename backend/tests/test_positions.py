@@ -1,4 +1,4 @@
-from ocrllm.positions import word_boxes
+from varak.positions import word_boxes
 
 BOX = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.2], [0.1, 0.2]]
 

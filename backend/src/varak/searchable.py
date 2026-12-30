@@ -25,9 +25,9 @@ from pypdf.generic import (
     TextStringObject,
 )
 
-from ocrllm.ocr.images import load_page
-from ocrllm.ocr.scripts import script_of
-from ocrllm.ocr.straight import turn
+from varak.ocr.images import load_page
+from varak.ocr.scripts import script_of
+from varak.ocr.straight import turn
 
 # All letters are equally wide. Each word is stretched to its place on the scan.
 _LETTER = 500
@@ -98,7 +98,7 @@ class Letters:
     def finish(self) -> None:
         """Describes the font, once all letters are known."""
         file = _box_font()
-        name = NameObject("/OCRLLM+Boxes")
+        name = NameObject("/VARAKB+Boxes")
         detail = _entries(
             Type=NameObject("/FontDescriptor"),
             FontName=name,

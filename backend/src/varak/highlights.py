@@ -2,7 +2,7 @@
 
 from rapidfuzz.distance import Levenshtein
 
-from ocrllm.positions import pieces
+from varak.positions import pieces
 
 
 def moved(before: str, after: str, start: int, end: int, quote: str) -> tuple[int, int]:

@@ -1,4 +1,4 @@
-"""ocrllm on the command line: reads files and whole folders into text files.
+"""varak on the command line: reads files and whole folders into text files.
 
 It uses the same reading as the app, with a library of its own, so the documents in the
 app stay as they are. What was read is kept there for a month. An interrupted run goes
@@ -18,9 +18,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from platformdirs import user_data_dir
-
-from ocrllm.languages import LANGUAGES
+from varak.languages import LANGUAGES
+from varak.places import data_folder, library
 
 FORMATS = {"docx": "docx", "word": "docx", "pdf": "pdf", "txt": "txt", "md": "md"}
 FILE_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
@@ -39,11 +38,11 @@ USUAL = {
 }
 
 EXAMPLES = """examples:
-  ocrllm scan.pdf                           writes scan.docx next to it
-  ocrllm books -r -f pdf -o results         a whole folder, as searchable PDFs
-  ocrllm letter.jpg --accurate -f txt -f md handwriting, in two formats
-  ocrllm scan.pdf --mark                    marks words that may be wrong
-  ocrllm page.png -o -                      prints the text
+  varak scan.pdf                           writes scan.docx next to it
+  varak books -r -f pdf -o results         a whole folder, as searchable PDFs
+  varak letter.jpg --accurate -f txt -f md handwriting, in two formats
+  varak scan.pdf --mark                    marks words that may be wrong
+  varak page.png -o -                      prints the text
 """
 
 
@@ -109,7 +108,7 @@ def _format(text: str) -> str:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
-        prog="ocrllm",
+        prog="varak",
         description="Reads scans, photos and PDFs, and writes their text into files.",
         epilog=EXAMPLES,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -333,10 +332,10 @@ class Screen:
 class Run:
     def __init__(self, args, data: Path, read=None, keys=None):
         """read and keys can replace OCR and the keychain, for tests."""
-        from ocrllm.locks import Lock
-        from ocrllm.settings import Settings
-        from ocrllm.store import Store
-        from ocrllm.worker import READING
+        from varak.locks import Lock
+        from varak.settings import Settings
+        from varak.store import Store
+        from varak.worker import READING
 
         self._args = args
         self._data = data
@@ -356,7 +355,7 @@ class Run:
         if args.server and not self._settings.public()["server"]["ready"]:
             raise Problem("Please set up the other computer in the app's settings first")
         if not self._alone.take():
-            raise Problem("ocrllm is already reading in another window")
+            raise Problem("varak is already reading in another window")
         self._store = Store(self._home / "work.db")
 
     def close(self) -> None:
@@ -366,7 +365,7 @@ class Run:
     # Preparing
 
     def _way(self) -> str:
-        from ocrllm.worker import choose_engine
+        from varak.worker import choose_engine
 
         if self._args.server:
             return "server"
@@ -396,7 +395,7 @@ class Run:
 
     def _open(self, job: Job) -> None:
         """Counts the pages, and unlocks the file if needed."""
-        from ocrllm.ocr.images import page_aspects, unlock
+        from varak.ocr.images import page_aspects, unlock
 
         job.file = job.source
         try:
@@ -524,8 +523,8 @@ class Run:
         return self._sum_up(blocked, quiet=True)
 
     def _go(self, jobs: list[Job]) -> None:
-        from ocrllm.remote import pages_at_once
-        from ocrllm.worker import OcrProcess, Queue
+        from varak.remote import pages_at_once
+        from varak.worker import OcrProcess, Queue
 
         process = None if self._read else OcrProcess()
 
@@ -649,7 +648,7 @@ class Run:
             self._lock_again(job)
 
     def _write(self, job: Job, chosen: list[dict], number: int, count: int) -> None:
-        from ocrllm.pages import CannotExport, write_document
+        from varak.pages import CannotExport, write_document
 
         args = self._args
         for target in job.wanted:
@@ -688,7 +687,7 @@ class Run:
             self._screen.say(f"[{number}/{count}] {job.shown} → {target.path}")
 
     def _list_doubts(self, job: Job) -> None:
-        from ocrllm.pages import doubtful_words
+        from varak.pages import doubtful_words
 
         least = 4 - AMOUNTS.get(self._args.mark, 1)
         words = [
@@ -705,13 +704,13 @@ class Run:
     # The app
 
     def _library(self):
-        from ocrllm.store import Store
+        from varak.store import Store
 
         # The app may be open, and must not lose what it is doing.
-        return Store(self._data / "ocrllm.db", visit=True)
+        return Store(library(self._data), visit=True)
 
     def _added(self, job: Job) -> bool:
-        from ocrllm.store import Missing
+        from varak.store import Missing
 
         key = self._store.remembered(f"added:{job.key}")
         if not key:
@@ -750,7 +749,7 @@ class Run:
         if blocked:
             say(
                 f"{_count(blocked, 'file')} left alone, because they were not made by"
-                " ocrllm or have been changed since. --force replaces them"
+                " varak or have been changed since. --force replaces them"
             )
         if self._failed:
             say(f"{_count(len(self._failed), 'problem')}:")
@@ -764,7 +763,7 @@ class Run:
 def _save(path: Path, content: bytes) -> None:
     """Writes the whole file or nothing."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".ocrllm-")
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".varak-")
     try:
         with os.fdopen(handle, "wb") as file:
             file.write(content)
@@ -780,7 +779,7 @@ def _save(path: Path, content: bytes) -> None:
 
 def main(given: list[str] | None = None, read=None, keys=None) -> int:
     args = _arguments(sys.argv[1:] if given is None else given)
-    data = Path(os.environ.get("OCRLLM_DATA") or user_data_dir("OCRLLM", appauthor=False))
+    data = data_folder()
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
     os.environ.setdefault("HF_HUB_VERBOSITY", "error")
     run = None
@@ -788,7 +787,7 @@ def main(given: list[str] | None = None, read=None, keys=None) -> int:
         run = Run(args, data, read, keys)
         return run.all()
     except Problem as problem:
-        print(f"ocrllm: {problem}", file=sys.stderr)
+        print(f"varak: {problem}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print("\nStopped. Run the same command again to go on.", file=sys.stderr)

@@ -6,7 +6,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 
-namespace Ocrllm;
+namespace Varak;
 
 internal sealed class Backend : IDisposable
 {
@@ -17,10 +17,10 @@ internal sealed class Backend : IDisposable
     /// <summary>The nearest "backend" folder at or above the program, or the one that is set.</summary>
     public static string FindFolder()
     {
-        if (Environment.GetEnvironmentVariable("OCRLLM_BACKEND_FOLDER") is { Length: > 0 } known) return known;
+        if (Environment.GetEnvironmentVariable("VARAK_BACKEND_FOLDER") is { Length: > 0 } known) return known;
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder != null; folder = folder.Parent)
-            if (Directory.Exists(Path.Combine(folder.FullName, "backend", "src", "ocrllm"))) return Path.Combine(folder.FullName, "backend");
-        throw new InvalidOperationException("The backend folder was not found. Keep the program inside the project folder, or set OCRLLM_BACKEND_FOLDER.");
+            if (Directory.Exists(Path.Combine(folder.FullName, "backend", "src", "varak"))) return Path.Combine(folder.FullName, "backend");
+        throw new InvalidOperationException("The backend folder was not found. Keep the program inside the project folder, or set VARAK_BACKEND_FOLDER.");
     }
 
     /// <summary>log gets every line that the backend writes.</summary>
@@ -47,8 +47,8 @@ internal sealed class Backend : IDisposable
             StandardOutputEncoding = System.Text.Encoding.UTF8,
             StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
-        foreach (var part in new[] { "-m", "ocrllm", "--with-parent", "--port", Address.Port.ToString() }) start.ArgumentList.Add(part);
-        start.Environment["OCRLLM_TOKEN"] = Token;
+        foreach (var part in new[] { "-m", "varak", "--with-parent", "--port", Address.Port.ToString() }) start.ArgumentList.Add(part);
+        start.Environment["VARAK_TOKEN"] = Token;
         start.Environment["PYTHONUTF8"] = "1";
         process = Process.Start(start) ?? throw new InvalidOperationException("Python could not be started.");
         process.OutputDataReceived += (_, e) => { if (e.Data != null) log?.Invoke(e.Data); };

@@ -10,9 +10,9 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from ocrllm.highlights import moved
-from ocrllm.roles import mark, offset, printed_number, stuck_number
-from ocrllm.search import Conflict
+from varak.highlights import moved
+from varak.roles import mark, offset, printed_number, stuck_number
+from varak.search import Conflict
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (

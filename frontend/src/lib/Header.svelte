@@ -4,7 +4,7 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Menu from "./Menu.svelte";
 
-  const shell = (window as { OCRLLM?: { window?: (what: "minimize" | "maximize" | "close") => void } }).OCRLLM;
+  const shell = (window as { Varak?: { window?: (what: "minimize" | "maximize" | "close") => void } }).Varak;
   let menu = $state<{ x: number; y: number; right: boolean } | null>(null);
   const ready = $derived(!!editor.doc && !editor.doc.prepare);
   const part = (id: string) => {

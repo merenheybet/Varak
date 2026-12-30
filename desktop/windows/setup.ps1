@@ -1,4 +1,4 @@
-# Sets up OCRLLM on Windows. Run it once, in the folder that contains "backend":
+# Sets up Varak on Windows. Run it once, in the folder that contains "backend":
 #   powershell -ExecutionPolicy Bypass -File setup.ps1
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -36,7 +36,7 @@ if (-not (Test-Path "$venv\Scripts\python.exe")) {
 }
 & "$venv\Scripts\python.exe" -m pip install --upgrade --disable-pip-version-check -e "$root\backend"
 if ($LASTEXITCODE -ne 0) { throw 'The packages could not be installed.' }
-& "$venv\Scripts\python.exe" -c 'import ocrllm.api; print("The backend works.")'
+& "$venv\Scripts\python.exe" -c 'import varak.api; print("The backend works.")'
 if ($LASTEXITCODE -ne 0) { throw 'The backend cannot be loaded. The message above tells why.' }
 
 if (-not (Get-Command llama-server -ErrorAction SilentlyContinue)) {
@@ -47,13 +47,13 @@ if (-not (Get-Command llama-server -ErrorAction SilentlyContinue)) {
     Write-Host 'Then sign out and in again. You can also use another computer, see Settings in the app.'
 }
 
-$app = "$root\app\OCRLLM.exe"
+$app = "$root\app\Varak.exe"
 if (Test-Path $app) {
     $shell = New-Object -ComObject WScript.Shell
-    $link = $shell.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\OCRLLM.lnk")
+    $link = $shell.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Varak.lnk")
     $link.TargetPath = $app
     $link.WorkingDirectory = $root
     $link.Save()
     Write-Host ''
-    Write-Host 'Done. Start OCRLLM with the new icon on the desktop.' -ForegroundColor Green
+    Write-Host 'Done. Start Varak with the new icon on the desktop.' -ForegroundColor Green
 } else { Write-Host 'Done. Build the app with desktop/windows/build.sh.' -ForegroundColor Green }

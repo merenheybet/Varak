@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 
-from ocrllm.ocr.ink import ink_box, ink_of, word_marks
-from ocrllm.positions import word_boxes
+from varak.ocr.ink import ink_box, ink_of, word_marks
+from varak.positions import word_boxes
 
 # Three words with uneven gaps, and an ornament before the first.
 WORDS = [(260, 360), (380, 420), (600, 760)]

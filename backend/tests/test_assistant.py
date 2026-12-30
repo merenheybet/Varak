@@ -1,6 +1,6 @@
 import json
 
-from ocrllm.assistant import choose_pages, decide, phrases, schema_for
+from varak.assistant import choose_pages, decide, phrases, schema_for
 
 
 def actions(schema):

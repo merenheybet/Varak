@@ -11,12 +11,12 @@ _CHECKOUT = Path(__file__).resolve().parents[4] / "models"
 
 
 def _models_dir() -> Path:
-    if chosen := os.environ.get("OCRLLM_MODELS"):
+    if chosen := os.environ.get("VARAK_MODELS"):
         return Path(chosen)
     # In a source checkout, models are kept beside the code.
     if (_CHECKOUT.parent / "backend").is_dir():
         return _CHECKOUT
-    return Path(user_data_dir("OCRLLM", appauthor=False)) / "models"
+    return Path(user_data_dir("Varak", appauthor=False)) / "models"
 
 
 MODELS_DIR = _models_dir()

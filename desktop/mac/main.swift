@@ -35,12 +35,12 @@ final class Backend {
 
     init() throws {
         port = Self.freePort()
-        let folder = try setting("OCRLLM_BACKEND_FOLDER", "OCRLLMBackendFolder")
+        let folder = try setting("VARAK_BACKEND_FOLDER", "VarakBackendFolder")
         process.executableURL = folder.appending(path: ".venv/bin/python")
-        process.arguments = ["-m", "ocrllm", "--with-parent", "--port", "\(port)"]
+        process.arguments = ["-m", "varak", "--with-parent", "--port", "\(port)"]
         process.currentDirectoryURL = folder
         var environment = ProcessInfo.processInfo.environment
-        environment["OCRLLM_TOKEN"] = token
+        environment["VARAK_TOKEN"] = token
         // Apps started from the Finder do not know where Homebrew keeps programs.
         environment["PATH"] = (environment["PATH"] ?? "/usr/bin:/bin") + ":/opt/homebrew/bin:/usr/local/bin"
         process.environment = environment
@@ -69,7 +69,7 @@ final class Backend {
     }
 }
 
-/// Serves the built interface to the page as app://ocrllm/.
+/// Serves the built interface to the page as app://varak/.
 final class Files: NSObject, WKURLSchemeHandler {
     private let folder: URL
     init(_ folder: URL) { self.folder = folder.standardizedFileURL }
@@ -107,7 +107,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 try show(started)
             } catch {
                 let alert = NSAlert()
-                alert.messageText = "OCRLLM cannot start"
+                alert.messageText = "Varak cannot start"
                 alert.informativeText = error.localizedDescription
                 alert.runModal()
                 NSApp.terminate(nil)
@@ -117,12 +117,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     private func show(_ backend: Backend) throws {
         let setup = WKWebViewConfiguration()
-        setup.setURLSchemeHandler(Files(try setting("OCRLLM_INTERFACE_FOLDER", "OCRLLMInterfaceFolder")), forURLScheme: "app")
+        setup.setURLSchemeHandler(Files(try setting("VARAK_INTERFACE_FOLDER", "VarakInterfaceFolder")), forURLScheme: "app")
         // Pages usually cannot see the accent colour of the user. This one is our own. If a
         // later macOS no longer knows the setting, the interface uses its own colour.
         if setup.preferences.responds(to: Selector(("_setUseSystemAppearance:"))) { setup.preferences.setValue(true, forKey: "useSystemAppearance") }
         let start = """
-        window.OCRLLM = { url: "http://127.0.0.1:\(backend.port)", token: "\(backend.token)",
+        window.Varak = { url: "http://127.0.0.1:\(backend.port)", token: "\(backend.token)",
           menu: (menus) => webkit.messageHandlers.app.postMessage({ do: "menu", menus: JSON.stringify(menus) }),
           save: async (name, data) => {
             const text = await new Promise((done) => {
@@ -144,11 +144,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         page.navigationDelegate = self
         page.uiDelegate = self
         page.allowsMagnification = false
-        page.isInspectable = ProcessInfo.processInfo.environment["OCRLLM_DEBUG"] != nil
+        page.isInspectable = ProcessInfo.processInfo.environment["VARAK_DEBUG"] != nil
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "OCRLLM"
+        window.title = "Varak"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         // An empty toolbar puts the buttons of the window in line with ours.
@@ -160,7 +160,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         window.delegate = self
         window.center()
         window.setFrameAutosaveName("main")
-        page.load(URLRequest(url: URL(string: "app://ocrllm/")!))
+        page.load(URLRequest(url: URL(string: "app://varak/")!))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
@@ -206,7 +206,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if !waiting.isEmpty { let files = waiting; waiting = []; files.forEach(give) }
-        guard let folder = ProcessInfo.processInfo.environment["OCRLLM_CHECK"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["VARAK_CHECK"] else { return }
         // For testing: tells what the page can use, draws the page into a file, and quits.
         Task {
             try? await Task.sleep(for: .seconds(4))
@@ -233,7 +233,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard let data = try? Data(contentsOf: url) else { return }
         page.callAsyncJavaScript("""
             const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-            dispatchEvent(new CustomEvent("ocrllm-file", { detail: new File([bytes], name) }));
+            dispatchEvent(new CustomEvent("varak-file", { detail: new File([bytes], name) }));
             """, arguments: ["data": data.base64EncodedString(), "name": url.lastPathComponent], in: nil, in: .page)
     }
 
@@ -241,7 +241,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     @objc private func choose(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
-        run("dispatchEvent(new CustomEvent('ocrllm-command', { detail: '\(id)' }))")
+        run("dispatchEvent(new CustomEvent('varak-command', { detail: '\(id)' }))")
     }
 
     /// The menus of the page, together with those that every Mac app has.
@@ -275,11 +275,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
                 return made
             }
         }
-        add("OCRLLM", [item("About OCRLLM", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator()] + own("App") + [
-            .separator(), item("Hide OCRLLM", #selector(NSApplication.hide(_:)), "h"),
+        add("Varak", [item("About Varak", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator()] + own("App") + [
+            .separator(), item("Hide Varak", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(),
-            item("Quit OCRLLM", #selector(NSApplication.terminate(_:)), "q"),
+            item("Quit Varak", #selector(NSApplication.terminate(_:)), "q"),
         ])
         add("File", own("File"))
         add("Edit", own("Edit") + [.separator(), item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
@@ -307,7 +307,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     /// Saves a line that is still being typed in, and waits for that.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let page else { return .terminateNow }
-        page.callAsyncJavaScript("await Promise.race([window.OCRLLM.finish?.(), new Promise((r) => setTimeout(r, 5000))])", arguments: [:], in: nil, in: .page) { _ in
+        page.callAsyncJavaScript("await Promise.race([window.Varak.finish?.(), new Promise((r) => setTimeout(r, 5000))])", arguments: [:], in: nil, in: .page) { _ in
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

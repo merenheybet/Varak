@@ -10,7 +10,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 KEEP = 7
-_NAME = re.compile(r"ocrllm-(\d{4}-\d{2}-\d{2}(?:-before-restore)?)\.db")
+_NAME = re.compile(r"(?:varak|ocrllm)-(\d{4}-\d{2}-\d{2}(?:-before-restore)?)\.db")
 
 
 class Backups:
@@ -37,7 +37,7 @@ class Backups:
 
     def make(self, today: date | None = None, extra: str = "") -> Path | None:
         """Makes the copy of today, unless there is one or nothing to copy."""
-        target = self._folder / f"ocrllm-{(today or date.today()).isoformat()}{extra}.db"
+        target = self._folder / f"varak-{(today or date.today()).isoformat()}{extra}.db"
         if (target.exists() and not extra) or not self._store.documents():
             return None
         self._folder.mkdir(parents=True, exist_ok=True)

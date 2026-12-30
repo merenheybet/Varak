@@ -17,17 +17,17 @@ from types import SimpleNamespace
 import psutil
 
 from ocrbench import accel, approaches, certainty, correct, grids, evaluate, history, requests, visual
-from ocrllm.ocr import straight
-from ocrllm.ocr.engines import ENGINES as SINGLE
-from ocrllm.ocr.engines import PaddleEngine
-from ocrllm.ocr.llama import LlamaServer
-from ocrllm.ocr.models import MODELS
+from varak.ocr import straight
+from varak.ocr.engines import ENGINES as SINGLE
+from varak.ocr.engines import PaddleEngine
+from varak.ocr.llama import LlamaServer
+from varak.ocr.models import MODELS
 from ocrbench.pages import load_image, load_manifest
 from ocrbench.runtimes import RUNTIMES
 from ocrbench.whole import WHOLE
-from ocrllm.positions import word_boxes
-from ocrllm.sections import sections
-from ocrllm.worker import OcrProcess, Task
+from varak.positions import word_boxes
+from varak.sections import sections
+from varak.worker import OcrProcess, Task
 
 ENGINES = SINGLE | WHOLE
 ROOT = Path(__file__).resolve().parents[3]

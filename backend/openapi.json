@@ -1,7 +1,7 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "OCRLLM",
+  "title": "Varak",
   "version": "1"
  },
  "paths": {

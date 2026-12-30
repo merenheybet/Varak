@@ -4,7 +4,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from ocrllm.remote import RemoteError, RemoteReader, ServerModel
+from varak.remote import RemoteError, RemoteReader, ServerModel
 
 PICTURE = Image.new("RGB", (20, 10))
 

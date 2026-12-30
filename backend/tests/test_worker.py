@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from ocrllm.remote import Offline
-from ocrllm.store import Store
-from ocrllm.worker import OcrProcess, Queue, Task, choose_engine
+from varak.remote import Offline
+from varak.store import Store
+from varak.worker import OcrProcess, Queue, Task, choose_engine
 
 
 def test_engine_choice_follows_the_comparison():

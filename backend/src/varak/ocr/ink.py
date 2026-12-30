@@ -5,7 +5,7 @@ import statistics
 import numpy as np
 from PIL import Image
 
-from ocrllm.positions import pieces, widths
+from varak.positions import pieces, widths
 
 # Costs, in units of the line's height.
 _WIDTH = 1.0  # a word is wider or narrower than its letters suggest

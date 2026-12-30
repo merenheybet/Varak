@@ -2,13 +2,13 @@
 
 from collections.abc import Iterator
 
-from ocrllm import neural
-from ocrllm.assistant import CONTEXT_BYTES, Loaded
-from ocrllm.ocr.llama import LlamaServer
-from ocrllm.ocr.models import MODELS
-from ocrllm.remote import connect
-from ocrllm.settings import Settings
-from ocrllm.worker import LARGE
+from varak import neural
+from varak.assistant import CONTEXT_BYTES, Loaded
+from varak.ocr.llama import LlamaServer
+from varak.ocr.models import MODELS
+from varak.remote import connect
+from varak.settings import Settings
+from varak.worker import LARGE
 
 # Compares lines with the scan. It is also the chat model where there is no Neural Engine.
 # As such it got 52 of 54 test requests right. Gemma E2B on the Neural Engine got 46, but

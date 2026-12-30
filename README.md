@@ -1,4 +1,4 @@
-# OCRLLM
+# Varak
 
 Reads text from scans and photos on your own computer, and helps you correct it. The
 scan is on the left, the text on the right, and both are linked word by word.
@@ -9,14 +9,14 @@ scan is on the left, the text on the right, and both are linked word by word.
 ./dev.sh                       # the app in the browser, at http://127.0.0.1:5173
 ```
 
-As a Mac app: `desktop/mac/build.sh`, then open `desktop/mac/dist/OCRLLM.app`. For now it
+As a Mac app: `desktop/mac/build.sh`, then open `desktop/mac/dist/Varak.app`. For now it
 needs this folder, because the backend runs from here. For Windows,
 `desktop/windows/build.sh` makes a package that can be copied to another computer.
 
 On the command line, for single files and whole folders, see [docs/cli.md](docs/cli.md):
 
 ```bash
-backend/.venv/bin/ocrllm books -r -f docx -o results
+backend/.venv/bin/varak books -r -f docx -o results
 ```
 
 First-time setup needs Python 3.14, Node, `llama.cpp`, and Apple's Command Line Tools for the Mac app:
@@ -38,8 +38,9 @@ Models are downloaded into `models/` when they are first needed.
 | `remote/` | A small server for another computer that does the heavy reading |
 | `bench/` | Measures accuracy and speed of models and versions |
 
-Documents and edits are kept in `~/Library/Application Support/OCRLLM` on a Mac.
-Nothing is sent anywhere. Set `OCRLLM_DATA` to use another folder.
+Documents and edits are kept in `~/Library/Application Support/Varak` on a Mac.
+If you used the app when it was still called OCRLLM, they stay in the folder of that name.
+Nothing is sent anywhere. Set `VARAK_DATA` to use another folder.
 
 ## Tests
 

@@ -1,5 +1,5 @@
-from ocrllm.paragraphs import group, joins_next, keeps_hyphen
-from ocrllm.search import as_place, find, find_in, replacements
+from varak.paragraphs import group, joins_next, keeps_hyphen
+from varak.search import as_place, find, find_in, replacements
 
 
 def test_find_separates_exact_from_uncertain():

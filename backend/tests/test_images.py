@@ -8,7 +8,7 @@ CODE = """
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from ocrllm.ocr.images import load_page, page_aspects
+from varak.ocr.images import load_page, page_aspects
 
 file = Path(sys.argv[1])
 with ThreadPoolExecutor(8) as pool:

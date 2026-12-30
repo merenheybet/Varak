@@ -3,7 +3,7 @@ name = "ocrbench"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  "ocrllm",  # The backend, installed from ../backend.
+  "varak",  # The backend, installed from ../backend.
   "psutil>=6",
   "rapidfuzz>=3",
 ]

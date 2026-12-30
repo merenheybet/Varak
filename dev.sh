@@ -1,12 +1,12 @@
 #!/bin/sh
 # Starts the backend and the browser version of the app. Ctrl+C stops both.
 cd "$(dirname "$0")" || exit 1
-OCRLLM_TOKEN=$(openssl rand -hex 32)
-export OCRLLM_TOKEN
-port=${OCRLLM_PORT:-8765}
-export OCRLLM_BACKEND="http://127.0.0.1:$port"
+VARAK_TOKEN=$(openssl rand -hex 32)
+export VARAK_TOKEN
+port=${VARAK_PORT:-8765}
+export VARAK_BACKEND="http://127.0.0.1:$port"
 
-backend/.venv/bin/python -m ocrllm --port "$port" ${OCRLLM_DATA:+--data "$OCRLLM_DATA"} &
+backend/.venv/bin/python -m varak --port "$port" ${VARAK_DATA:+--data "$VARAK_DATA"} &
 backend=$!
 (cd frontend && exec node node_modules/vite/bin/vite.js --clearScreen false) &
 frontend=$!

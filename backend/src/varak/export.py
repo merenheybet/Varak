@@ -7,8 +7,8 @@ import zipfile
 from dataclasses import dataclass, field, replace
 from xml.sax.saxutils import escape
 
-from ocrllm.ocr.scripts import script_of
-from ocrllm.paragraphs import joins_next
+from varak.ocr.scripts import script_of
+from varak.paragraphs import joins_next
 
 _CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
@@ -462,7 +462,7 @@ def _table(grid: Grid, rtl: bool) -> str:
 
 def _comments(notes: list[str]) -> str:
     items = "".join(
-        f'<w:comment w:id="{key}" w:author="OCRLLM" w:initials="O">'
+        f'<w:comment w:id="{key}" w:author="Varak" w:initials="V">'
         + "".join(
             f'<w:p><w:r><w:t xml:space="preserve">{escape(_CONTROL.sub("", row))}</w:t></w:r></w:p>'
             for row in note.splitlines()

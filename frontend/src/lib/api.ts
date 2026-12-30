@@ -33,7 +33,7 @@ export class ApiError extends Error {
 
 // The desktop window sets these. In the browser, the development server helps.
 const { url = "", token = "" } =
-  (window as { OCRLLM?: { url?: string; token?: string } }).OCRLLM ?? {};
+  (window as { Varak?: { url?: string; token?: string } }).Varak ?? {};
 const base = `${url}/api/v1`;
 
 async function call(method: string, path: string, body?: unknown): Promise<Response> {

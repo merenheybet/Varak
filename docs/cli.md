@@ -1,23 +1,23 @@
-# OCRLLM on the command line
+# Varak on the command line
 
 Reads scans, photos and PDFs, and writes their text into files. It reads exactly as the
 app does, and does not touch the documents in the app unless `--add` is given.
 
 ```bash
-backend/.venv/bin/ocrllm scan.pdf                     # writes scan.docx next to it
-backend/.venv/bin/ocrllm books -r -f pdf -o results   # a folder and all folders in it
-backend/.venv/bin/ocrllm letter.jpg --accurate -f txt -f md
-backend/.venv/bin/ocrllm scan.pdf --mark              # marks words that may be wrong
-backend/.venv/bin/ocrllm page.png -o - | grep Invoice # prints the text
+backend/.venv/bin/varak scan.pdf                     # writes scan.docx next to it
+backend/.venv/bin/varak books -r -f pdf -o results   # a folder and all folders in it
+backend/.venv/bin/varak letter.jpg --accurate -f txt -f md
+backend/.venv/bin/varak scan.pdf --mark              # marks words that may be wrong
+backend/.venv/bin/varak page.png -o - | grep Invoice # prints the text
 ```
 
-To type only `ocrllm`, add this line to `~/.zshrc`:
+To type only `varak`, add this line to `~/.zshrc`:
 
 ```bash
-alias ocrllm="/path/to/OCRLLM/backend/.venv/bin/ocrllm"
+alias varak="/path/to/Varak/backend/.venv/bin/varak"
 ```
 
-On Windows the command is `backend\.venv\Scripts\ocrllm.exe`.
+On Windows the command is `backend\.venv\Scripts\varak.exe`.
 
 ## Options
 

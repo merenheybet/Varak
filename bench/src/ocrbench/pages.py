@@ -4,7 +4,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from ocrllm.ocr.images import load_page
+from varak.ocr.images import load_page
 from PIL import Image
 
 SCRIPTS = {

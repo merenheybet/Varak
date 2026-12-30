@@ -10,15 +10,15 @@ from PIL import Image
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 from rapidocr.ch_ppocr_rec.typings import TextRecInput
 
-from ocrllm.ocr.align import align
-from ocrllm.ocr.blocks import in_order
-from ocrllm.ocr.ink import ink_box, ink_of
-from ocrllm.ocr.llama import LlamaServer
-from ocrllm.ocr.scripts import MIXED, main_script
-from ocrllm.ocr.text import normalize
-from ocrllm.ocr.models import MODELS
-from ocrllm.ocr.nemotron import NemotronEngine
-from ocrllm.ocr.images import fit_megapixels
+from varak.ocr.align import align
+from varak.ocr.blocks import in_order
+from varak.ocr.ink import ink_box, ink_of
+from varak.ocr.llama import LlamaServer
+from varak.ocr.scripts import MIXED, main_script
+from varak.ocr.text import normalize
+from varak.ocr.models import MODELS
+from varak.ocr.nemotron import NemotronEngine
+from varak.ocr.images import fit_megapixels
 
 
 @dataclass(frozen=True)

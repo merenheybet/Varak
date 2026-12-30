@@ -5,7 +5,7 @@ import statistics
 
 from rapidfuzz.distance import Levenshtein
 
-from ocrllm.ocr.text import normalize
+from varak.ocr.text import normalize
 
 # How much a line's length may differ from what its size on the page suggests.
 _LENGTH_WEIGHT = 0.1

@@ -10,20 +10,26 @@ from urllib.parse import urlsplit
 
 import keyring
 
-SERVICE = "OCRLLM"
+SERVICE = "Varak"
+# Keys that were saved before the app got its name.
+OLD_SERVICE = "OCRLLM"
 EMPTY = {"server": {"url": "", "model": ""}, "cloud": {"url": "", "model": ""}}
 
 
 class Keychain:
     def get(self, name: str) -> str | None:
-        return keyring.get_password(SERVICE, name)
+        for service in (SERVICE, OLD_SERVICE):
+            if key := keyring.get_password(service, name):
+                return key
+        return None
 
     def set(self, name: str, key: str) -> None:
         keyring.set_password(SERVICE, name, key)
 
     def delete(self, name: str) -> None:
-        if self.get(name) is not None:
-            keyring.delete_password(SERVICE, name)
+        for service in (SERVICE, OLD_SERVICE):
+            if keyring.get_password(service, name) is not None:
+                keyring.delete_password(service, name)
 
 
 class Settings:

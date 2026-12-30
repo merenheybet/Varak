@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from ocrllm.ocr.llama import spread
+from varak.ocr.llama import spread
 
 
 def piece(data, likely):

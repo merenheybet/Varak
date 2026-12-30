@@ -43,7 +43,7 @@ def _tidy(folder: Path | None = None, old: float = 600):
     folder = folder or Path(tempfile.gettempdir())
     graphs = folder / "com.apple.MetalPerformanceShadersGraph"
     # Two apps must not delete each other's files while they are loading.
-    with open(folder / "ocrllm-loading.lock", "w") as lock:
+    with open(folder / "varak-loading.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         known = set(folder.glob("litert_coreai_*"))
         try:
@@ -69,7 +69,7 @@ def _tidy(folder: Path | None = None, old: float = 600):
 def _serve(pipe) -> None:
     import litert_lm as lib
 
-    from ocrllm.ocr.models import MODELS
+    from varak.ocr.models import MODELS
 
     lib.set_min_log_severity(lib.LogSeverity.FATAL)
     try:

@@ -11,11 +11,11 @@ def test_backend_ends_with_its_parent(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    command = [sys.executable, "-m", "ocrllm", "--port", str(port), "--with-parent"]
+    command = [sys.executable, "-m", "varak", "--port", str(port), "--with-parent"]
     process = subprocess.Popen(
         [*command, "--data", str(tmp_path)],
         stdin=subprocess.PIPE,
-        env=os.environ | {"OCRLLM_TOKEN": "t"},
+        env=os.environ | {"VARAK_TOKEN": "t"},
     )
     try:
         for _ in range(100):

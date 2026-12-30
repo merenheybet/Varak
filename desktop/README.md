@@ -6,14 +6,14 @@ purpose: anything that has to do with documents belongs in `backend` or `fronten
 
 | What the page can use | |
 |---|---|
-| `OCRLLM.url`, `OCRLLM.token` | where the backend is |
-| `OCRLLM.save(name, data)` | asks where to save a file, and tells the name or null |
-| `OCRLLM.menu(menus)` | the menu bar, as in `commands.svelte.ts` (only shown on a Mac) |
+| `Varak.url`, `Varak.token` | where the backend is |
+| `Varak.save(name, data)` | asks where to save a file, and tells the name or null |
+| `Varak.menu(menus)` | the menu bar, as in `commands.svelte.ts` (only shown on a Mac) |
 | `--accent` | the accent colour of the system |
 | class `on-mac` or `on-windows` on `<html>` | leaves room for the buttons of the window |
 | elements with `data-drag` | move the window |
 
-The page gets commands from the menu bar as an event called `ocrllm-command`.
+The page gets commands from the menu bar as an event called `varak-command`.
 
 - **Mac:** `desktop/mac/build.sh`, one Swift file, needs Apple's Command Line Tools
 - **Windows:** `desktop/windows/build.sh`, .NET with WebView2, also builds on a Mac

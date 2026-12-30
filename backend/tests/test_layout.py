@@ -1,5 +1,5 @@
-from ocrllm.ocr.engines import Line
-from ocrllm.ocr.layout import reading_order
+from varak.ocr.engines import Line
+from varak.ocr.layout import reading_order
 
 
 def line(text, left, top, right, bottom):

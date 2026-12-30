@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.14 with venv, RapidOCR (PP-OCR on ONNX Runtime), llama.cpp, LiteRT-LM, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-25-ocrllm-design.md`, phase 1.
+**Spec:** `docs/superpowers/specs/2026-12-25-varak-design.md`, phase 1.
 
 ---
 
@@ -1615,7 +1615,7 @@ cd bench
 
 **Files:**
 - Create: `docs/results/2026-12-25-model-comparison.md`
-- Modify: `docs/superpowers/specs/2026-12-25-ocrllm-design.md`
+- Modify: `docs/superpowers/specs/2026-12-25-varak-design.md`
 
 - [ ] **Step 1: Write the report**
 

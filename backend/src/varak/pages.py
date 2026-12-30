@@ -6,14 +6,14 @@ from pathlib import Path
 
 from pypdf.errors import PyPdfError
 
-from ocrllm import export
-from ocrllm.doubt import current_risks, level
-from ocrllm.languages import LANGUAGES
-from ocrllm.ocr.scripts import line_script, main_script
-from ocrllm.paragraphs import joins_next, keeps_hyphen
-from ocrllm.positions import pieces, word_boxes
-from ocrllm.searchable import searchable
-from ocrllm.sections import sections
+from varak import export
+from varak.doubt import current_risks, level
+from varak.languages import LANGUAGES
+from varak.ocr.scripts import line_script, main_script
+from varak.paragraphs import joins_next, keeps_hyphen
+from varak.positions import pieces, word_boxes
+from varak.searchable import searchable
+from varak.sections import sections
 
 _WRITERS = {"docx": export.word, "md": export.markdown, "txt": export.plain}
 

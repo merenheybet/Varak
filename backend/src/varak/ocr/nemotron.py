@@ -7,8 +7,8 @@ import re
 
 from PIL import Image
 
-from ocrllm.ocr.models import MODELS_DIR
-from ocrllm.ocr.images import fit_megapixels
+from varak.ocr.models import MODELS_DIR
+from varak.ocr.images import fit_megapixels
 
 REPO = "nvidia/Nemotron-3.5-Parse"
 END = 2
@@ -114,7 +114,7 @@ class NemotronEngine:
         return self._processor.batch_decode([output], skip_special_tokens=False)[0]
 
     def read(self, image: Image.Image, script: str) -> list:
-        from ocrllm.ocr.engines import Line
+        from varak.ocr.engines import Line
 
         # Boxes are kept as the model gives them, relative to its padded input.
         lines = []

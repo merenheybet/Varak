@@ -11,8 +11,8 @@ from typing import NamedTuple
 import numpy as np
 from PIL import Image
 
-from ocrllm.ocr.blocks import in_order
-from ocrllm.ocr.engines import (
+from varak.ocr.blocks import in_order
+from varak.ocr.engines import (
     Line,
     PaddleEngine,
     PlacedEngine,
@@ -20,7 +20,7 @@ from ocrllm.ocr.engines import (
     VisionEngine,
     crop,
 )
-from ocrllm.ocr.scripts import MIXED, main_script, script_of
+from varak.ocr.scripts import MIXED, main_script, script_of
 
 _SCRIPTS = ("latin", "greek", "arabic", "japanese")
 # From this share of Arabic lines on, the whole page is read by the Arabic model.

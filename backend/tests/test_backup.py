@@ -5,9 +5,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from ocrllm.awake import Awake
-from ocrllm.backup import KEEP, Backups
-from ocrllm.store import Store
+from varak.awake import Awake
+from varak.backup import KEEP, Backups
+from varak.store import Store
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def test_one_copy_a_day_and_only_the_last_days(tmp_path, store):
         os.utime(path, (day, day))
     assert backups.make(start + timedelta(KEEP + 2)) is None
     found = backups.list()
-    assert len(found) == KEEP and found[0]["name"] == "ocrllm-2026-01-10.db"
+    assert len(found) == KEEP and found[0]["name"] == "varak-2026-01-10.db"
     assert found[0]["documents"] == 1
     assert not list((tmp_path / "b").glob("*.partial"))
 
@@ -55,7 +55,7 @@ def test_going_back_and_forth(tmp_path, store):
     assert names(Store(tmp_path / "a.db")) == ["second", "third"]
 
 
-@pytest.mark.parametrize("name", ["../a.db", "a.db", "ocrllm-2026-01-01.db", ""])
+@pytest.mark.parametrize("name", ["../a.db", "a.db", "varak-2026-01-01.db", ""])
 def test_only_copies_can_be_restored(tmp_path, store, name):
     with pytest.raises(FileNotFoundError):
         Backups(tmp_path / "b", store).restore(name)

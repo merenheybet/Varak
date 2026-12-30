@@ -1,6 +1,6 @@
 import time
 
-from ocrllm.assistant import Loaded
+from varak.assistant import Loaded
 
 
 class Model:

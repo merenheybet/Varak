@@ -3,7 +3,7 @@ type Save = (name: string, data: ArrayBuffer) => Promise<string | null>;
 
 /** Saves a file and tells its name, or null if the user has changed their mind. */
 export async function save(name: string, blob: Blob): Promise<string | null> {
-  const own = (window as { OCRLLM?: { save?: Save } }).OCRLLM?.save;
+  const own = (window as { Varak?: { save?: Save } }).Varak?.save;
   if (own) return own(name, await blob.arrayBuffer());
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);

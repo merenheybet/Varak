@@ -6,11 +6,11 @@ import zipfile
 import pytest
 from PIL import Image
 
-from ocrllm import cli
-from ocrllm.locks import Lock
-from ocrllm.remote import Offline
-from ocrllm.store import Store
-from ocrllm.worker import READING
+from varak import cli
+from varak.locks import Lock
+from varak.remote import Offline
+from varak.store import Store
+from varak.worker import READING
 
 
 class Keys:
@@ -58,7 +58,7 @@ def scan(path, pages=1):
 
 @pytest.fixture
 def data(tmp_path, monkeypatch):
-    monkeypatch.setenv("OCRLLM_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("VARAK_DATA", str(tmp_path / "data"))
     return tmp_path / "data"
 
 
@@ -225,7 +225,7 @@ def test_report_lists_doubtful_words(run, reader, tmp_path, capsys):
 
 def test_add_puts_the_file_into_the_app_once(run, data, tmp_path):
     source = scan(tmp_path / "a.pdf", 3)
-    app = Store(data / "ocrllm.db")
+    app = Store(data / "varak.db")
     own = app.add_document("mine", "x.pdf", "en", False, [1.0])
     app.set_status(app.page(own, 1)["id"], "running")
     assert run(source, "--pages", "1-2", "--add") == 0

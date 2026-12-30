@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from ocrllm.api import _trim, create_app
-from ocrllm.backup import Backups
-from ocrllm.store import Store
+from varak.api import _trim, create_app
+from varak.backup import Backups
+from varak.store import Store
 
 BOX = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.2], [0.1, 0.2]]
 LOW = [[x, y + 0.2] for x, y in BOX]
@@ -331,11 +331,11 @@ def test_rejected_suggestion_changes_nothing(client, document, models):
 def test_desktop_window_may_ask_without_token(client):
     url = "/api/v1/documents"
     ask = {"Access-Control-Request-Method": "GET", "Authorization": ""}
-    answer = client.options(url, headers=ask | {"Origin": "app://ocrllm"})
-    assert answer.headers["access-control-allow-origin"] == "app://ocrllm"
+    answer = client.options(url, headers=ask | {"Origin": "app://varak"})
+    assert answer.headers["access-control-allow-origin"] == "app://varak"
     other = client.options(url, headers=ask | {"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in other.headers
-    answer = client.get(url, headers={"Origin": "app://ocrllm"})
+    answer = client.get(url, headers={"Origin": "app://varak"})
     assert answer.status_code == 200
 
 
@@ -526,7 +526,7 @@ def test_highlights(client, document):
 def test_going_back_to_a_backup(client, document, tmp_path):
     line = client.get(f"{document}/pages/1").json()["lines"][0]
     assert client.get("/api/v1/backups").json() == []
-    store = Store(tmp_path / "ocrllm.db")
+    store = Store(tmp_path / "varak.db")
     Backups(tmp_path / "backups", store).make()
     store.close()
     [backup] = client.get("/api/v1/backups").json()

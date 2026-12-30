@@ -14,29 +14,30 @@ from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from ocrllm import schemas
-from ocrllm.assistant import Assistant
-from ocrllm.backup import Backups
-from ocrllm.doubt import origins
-from ocrllm.locks import Lock
-from ocrllm.models import Models
-from ocrllm.ocr.images import load_page, page_aspects, unlock
-from ocrllm.ocr.scripts import line_script
-from ocrllm.ocr.straight import turn
-from ocrllm.pages import (
+from varak import schemas
+from varak.assistant import Assistant
+from varak.backup import Backups
+from varak.doubt import origins
+from varak.locks import Lock
+from varak.models import Models
+from varak.ocr.images import load_page, page_aspects, unlock
+from varak.ocr.scripts import line_script
+from varak.ocr.straight import turn
+from varak.pages import (
     CannotExport,
     doubtful_words,
     full_page,
     page_script,
     write_document,
 )
-from ocrllm.positions import pieces
-from ocrllm.remote import RemoteError, connect, pages_at_once
-from ocrllm.search import find_in, replacements
-from ocrllm.sections import sections
-from ocrllm.settings import Settings
-from ocrllm.store import Conflict, Missing, Store
-from ocrllm.worker import READING, OcrProcess, Queue
+from varak.positions import pieces
+from varak.places import library
+from varak.remote import RemoteError, connect, pages_at_once
+from varak.search import find_in, replacements
+from varak.sections import sections
+from varak.settings import Settings
+from varak.store import Conflict, Missing, Store
+from varak.worker import READING, OcrProcess, Queue
 
 FILE_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
 IMAGE_WIDTHS = (300, 1200, 2400)
@@ -44,7 +45,7 @@ CACHE_BYTES = 500_000_000
 # Where the desktop window loads the interface from, on macOS and on Windows.
 # The Mac window shows the interface under this address. On Windows, the interface has the
 # address of the backend itself, so nothing has to be allowed there.
-WINDOW_ORIGINS = ["app://ocrllm"]
+WINDOW_ORIGINS = ["app://varak"]
 
 
 class Events:
@@ -119,7 +120,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     """read, models and keys can replace OCR, language models and keychain, for tests."""
     files, cache = data / "files", data / "cache"
     files.mkdir(parents=True, exist_ok=True)
-    store = Store(data / "ocrllm.db")
+    store = Store(library(data))
     events = Events()
     process = None if read else OcrProcess()
     # Only one large model is loaded at a time: OCR and chat make room for each other.
@@ -150,7 +151,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         if process:
             await asyncio.to_thread(process.close)
 
-    app = FastAPI(title="OCRLLM", version="1", lifespan=lifespan)
+    app = FastAPI(title="Varak", version="1", lifespan=lifespan)
     app.state.events = events
     api = APIRouter(prefix="/api/v1")
 
@@ -159,7 +160,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         # The host check stops websites that point their own name at this computer.
         host = (request.headers.get("host") or "").rsplit(":", 1)[0]
         origin = request.headers.get("origin")
-        local = ("127.0.0.1", "localhost", "ocrllm")
+        local = ("127.0.0.1", "localhost", "varak")
         origin_host = (origin or "").split("://")[-1].rsplit(":", 1)[0]
         if host not in local or (origin and origin_host not in local):
             return JSONResponse({"detail": "not allowed"}, 403)

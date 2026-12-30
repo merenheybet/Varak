@@ -1,4 +1,4 @@
-"""Runs the models of OCRLLM on another computer. One file, nothing to install globally.
+"""Runs the models of Varak on another computer. One file, nothing to install globally.
 
     python3 -m venv env
     env/bin/pip install -r requirements.txt

@@ -2,10 +2,10 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from ocrllm.highlights import moved, ranges
-from ocrllm.ocr.markers import Markers
-from ocrllm.search import Conflict
-from ocrllm.store import Missing, Store
+from varak.highlights import moved, ranges
+from varak.ocr.markers import Markers
+from varak.search import Conflict
+from varak.store import Missing, Store
 
 BOX = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.2], [0.1, 0.2]]
 LOW = [[x, y + 0.3] for x, y in BOX]

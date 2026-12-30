@@ -10,8 +10,8 @@ import numpy as np
 import onnxruntime
 from PIL import Image
 
-from ocrllm.ocr.layout import reading_order
-from ocrllm.ocr.models import BLOCKS
+from varak.ocr.layout import reading_order
+from varak.ocr.models import BLOCKS
 
 _SIDE = 800
 _LEAST = 0.5

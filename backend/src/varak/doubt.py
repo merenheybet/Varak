@@ -9,9 +9,9 @@ import math
 
 from rapidfuzz.distance import Levenshtein
 
-from ocrllm.ocr.text import normalize
-from ocrllm.ocr.scripts import line_script
-from ocrllm.positions import pieces
+from varak.ocr.text import normalize
+from varak.ocr.scripts import line_script
+from varak.positions import pieces
 
 # From these risks on, a word belongs to level 1, 2 or 3.
 _LEVELS = (0.1, 0.2, 0.4)

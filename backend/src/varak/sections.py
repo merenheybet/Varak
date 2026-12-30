@@ -2,8 +2,8 @@
 
 from itertools import groupby
 
-from ocrllm.paragraphs import group
-from ocrllm.tables import Cell, arrange, heads
+from varak.paragraphs import group
+from varak.tables import Cell, arrange, heads
 
 
 def _table(lines: list[dict], aspect: float) -> dict | None:

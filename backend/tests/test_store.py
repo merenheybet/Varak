@@ -1,6 +1,6 @@
 import pytest
 
-from ocrllm.store import Conflict, Missing, Store
+from varak.store import Conflict, Missing, Store
 
 BOX = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.2], [0.1, 0.2]]
 LOW = [[x, y + 0.3] for x, y in BOX]

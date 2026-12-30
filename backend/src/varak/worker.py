@@ -9,10 +9,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from ocrllm.awake import Awake
-from ocrllm.languages import LANGUAGES
-from ocrllm.remote import Offline
-from ocrllm.search import as_place, find_in, replacements
+from varak.awake import Awake
+from varak.languages import LANGUAGES
+from varak.remote import Offline
+from varak.search import as_place, find_in, replacements
 
 # The lock that the app holds in its folder while it reads pages on this computer.
 READING = "reading.lock"
@@ -55,9 +55,9 @@ def _direction(polygon: list, script: str, aspect: float) -> str:
 
 
 def _build(task: Task, waiting):
-    from ocrllm.ocr.engines import ENGINES
-    from ocrllm.ocr.mixed import AccurateEngine, MixedEngine, OutsideEngine
-    from ocrllm.remote import RemoteReader
+    from varak.ocr.engines import ENGINES
+    from varak.ocr.mixed import AccurateEngine, MixedEngine, OutsideEngine
+    from varak.remote import RemoteReader
 
     if not task.remote and task.engine == "mixed":
         return MixedEngine()
@@ -72,16 +72,16 @@ def _build(task: Task, waiting):
 
 def _read(task: Task, engine, level) -> dict:
     """Reads one page and works out everything that is stored with it."""
-    from ocrllm.doubt import page_risks
-    from ocrllm.highlights import ranges
-    from ocrllm.ocr.blocks import blocks_of, sort_into
-    from ocrllm.ocr.engines import PaddleEngine
-    from ocrllm.ocr.images import load_page
-    from ocrllm.ocr.ink import ink_of, letter_scale, word_marks
-    from ocrllm.ocr.markers import Markers
-    from ocrllm.ocr.scripts import line_script, main_script
-    from ocrllm.ocr.straight import find_angle, turn
-    from ocrllm.positions import word_boxes
+    from varak.doubt import page_risks
+    from varak.highlights import ranges
+    from varak.ocr.blocks import blocks_of, sort_into
+    from varak.ocr.engines import PaddleEngine
+    from varak.ocr.images import load_page
+    from varak.ocr.ink import ink_of, letter_scale, word_marks
+    from varak.ocr.markers import Markers
+    from varak.ocr.scripts import line_script, main_script
+    from varak.ocr.straight import find_angle, turn
+    from varak.positions import word_boxes
 
     script = LANGUAGES[task.language]
     image = load_page(task.file, task.number)
@@ -140,8 +140,8 @@ def _serve(pipe) -> None:
     Pages for another computer are read side by side, because most of their time is
     waiting. Everything that is done here still happens one after the other.
     """
-    from ocrllm.ocr.engines import PaddleEngine
-    from ocrllm.remote import RemoteError
+    from varak.ocr.engines import PaddleEngine
+    from varak.remote import RemoteError
 
     busy, sending = threading.Lock(), threading.Lock()
     name, engine = None, None

@@ -1,6 +1,6 @@
 import pytest
 
-from ocrllm.splits import keep_whole
+from varak.splits import keep_whole
 
 
 def settle(old, new, before="", after="", scan_before=None, scan_after=None):

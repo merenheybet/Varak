@@ -2,7 +2,7 @@ import pytest
 from PIL import Image
 
 from ocrbench.pages import load_image, load_manifest
-from ocrllm.ocr.images import MAX_SIDE, fit_megapixels
+from varak.ocr.images import MAX_SIDE, fit_megapixels
 
 
 def write_manifest(folder, language="en", copies=1):

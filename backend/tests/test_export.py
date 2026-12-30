@@ -7,9 +7,9 @@ import pytest
 from PIL import Image
 from pypdf import PdfReader
 
-from ocrllm import export
-from ocrllm.positions import word_boxes
-from ocrllm.searchable import searchable
+from varak import export
+from varak.positions import word_boxes
+from varak.searchable import searchable
 
 
 def line(key, text, top=0.1, direction="ltr", joins=False, keeps=False, role="text"):

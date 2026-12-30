@@ -3,7 +3,7 @@
 import statistics
 import time
 
-from ocrllm.assistant import build_prompt, decide
+from varak.assistant import build_prompt, decide
 
 PAGE = (
     "Im zweiten Abschnitt wird von Jeroen Callough betont, dass Camping beliebt ist.\n"

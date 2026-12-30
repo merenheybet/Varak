@@ -122,7 +122,7 @@ export function run(name: string): void {
 /** Runs the command that belongs to the pressed keys. */
 export function press(event: KeyboardEvent): void {
   // The menu bar of a desktop window has the same shortcuts and would run them again.
-  if ((window as { OCRLLM?: { menu?: unknown } }).OCRLLM?.menu) return;
+  if ((window as { Varak?: { menu?: unknown } }).Varak?.menu) return;
   if (!(event.metaKey || event.ctrlKey) || editor.busyWithSheet) return;
   const typing = event.target instanceof Element && event.target.matches("input, textarea, select");
   const names: Record<string, string> = { "=": "plus", "+": "plus", "-": "minus", ":": ";", _: "minus" };

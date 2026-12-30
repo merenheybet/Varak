@@ -4,8 +4,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ocrllm.ocr.scripts import script_of
-from ocrllm.paragraphs import joins_next
+from varak.ocr.scripts import script_of
+from varak.paragraphs import joins_next
 
 
 @dataclass(frozen=True)
