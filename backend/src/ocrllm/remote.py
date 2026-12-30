@@ -1,5 +1,6 @@
 """Models that run somewhere else. Used only when the user has chosen them."""
 
+import time
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 
@@ -219,3 +220,29 @@ def flat_schema(actions: list[str]) -> dict:
     }
 
 
+def pages_at_once(settings) -> Callable[[str], int]:
+    """Asks a server how many pages it wants at once, but not before every page."""
+    known: dict[tuple, tuple[float, int]] = {}
+
+    def ask(name: str) -> int:
+        if name != "server":
+            # Cloud services count and limit requests, so they get one after the other.
+            return 1
+        config = settings.private(name)
+        key = config["url"], config["key"]
+        until, count = known.get(key, (0.0, 1))
+        if time.monotonic() > until:
+            try:
+                server = connect(config)
+                try:
+                    together = server.pages_at_once()
+                finally:
+                    server.close()
+                # While the server reads some pages, the next ones are made ready.
+                count = 2 * together if together > 1 else 1
+            except (RemoteError, KeyError, ValueError, TypeError):
+                count = 1
+            known[key] = time.monotonic() + 60, count
+        return count
+
+    return ask

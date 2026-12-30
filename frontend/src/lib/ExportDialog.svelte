@@ -22,6 +22,7 @@
   let by_line = $state(false);
   let edges = $state(false);
   let marks = $state(true);
+  let unsure = $state(false);
   let busy = $state(false);
   const chosen = $derived(doc.pages.filter((p) => p.number >= first && p.number <= last));
   const unread = $derived(chosen.filter((p) => p.status !== "done").length);
@@ -30,8 +31,10 @@
 
   async function run() {
     busy = true;
+    // As many as are marked in the app, or few if none are.
+    const doubts = unsure ? editor.marks || 1 : 0;
     const blob = await editor.try(() =>
-      api.export(doc.id, { format, first, last, breaks, by_line, edges, marks }),
+      api.export(doc.id, { format, first, last, breaks, by_line, edges, marks, doubts }),
     );
     if (blob) {
       const part = first > 1 || last < count ? ` ${first}-${last}` : "";
@@ -83,6 +86,10 @@
     {#if format === "pdf" || format === "docx"}
       <label><input type="checkbox" bind:checked={marks} /> Include highlights and notes</label>
     {/if}
+    <label>
+      <input type="checkbox" bind:checked={unsure} />
+      Mark words that may be wrong {format === "txt" || format === "md" ? "with (?)" : "in yellow"}
+    </label>
     {#if unread}
       <p class="warn">
         {unread === 1 ? "1 of these pages has" : `${unread} of these pages have`} not been read, so

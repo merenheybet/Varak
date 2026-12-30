@@ -6,35 +6,37 @@ import os
 import secrets
 import shutil
 import threading
-import time
 from contextlib import asynccontextmanager
-from functools import partial
-from itertools import groupby
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pypdf.errors import PyPdfError
 
-from ocrllm import export, schemas
+from ocrllm import schemas
 from ocrllm.assistant import Assistant
 from ocrllm.backup import Backups
-from ocrllm.doubt import current_risks, level, origins
+from ocrllm.doubt import origins
+from ocrllm.locks import Lock
 from ocrllm.models import Models
 from ocrllm.ocr.images import load_page, page_aspects, unlock
-from ocrllm.ocr.scripts import line_script, main_script
+from ocrllm.ocr.scripts import line_script
 from ocrllm.ocr.straight import turn
-from ocrllm.paragraphs import joins_next, keeps_hyphen
-from ocrllm.positions import pieces, word_boxes
-from ocrllm.remote import RemoteError, connect
+from ocrllm.pages import (
+    CannotExport,
+    doubtful_words,
+    full_page,
+    page_script,
+    write_document,
+)
+from ocrllm.positions import pieces
+from ocrllm.remote import RemoteError, connect, pages_at_once
 from ocrllm.search import find_in, replacements
-from ocrllm.searchable import searchable
 from ocrllm.sections import sections
 from ocrllm.settings import Settings
 from ocrllm.store import Conflict, Missing, Store
-from ocrllm.worker import LANGUAGES, OcrProcess, Queue
+from ocrllm.worker import READING, OcrProcess, Queue
 
 FILE_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
 IMAGE_WIDTHS = (300, 1200, 2400)
@@ -113,72 +115,6 @@ def _trim(cache: Path, limit: int) -> None:
             file.unlink(missing_ok=True)
 
 
-def _page_script(language: str, lines: list[dict]) -> str:
-    script = LANGUAGES[language]
-    if script == "mixed":
-        return main_script([line["original"] for line in lines])
-    return script
-
-
-def _risks(line: dict, script: str) -> list[float]:
-    """How doubtful each word of the line is now, after all corrections."""
-    own = line_script(line["original"], script)
-    return current_risks(line["text"], line["original"], line["doubts"], own)
-
-
-def _full_page(page: dict, lines: list[dict], script: str, occurs) -> dict:
-    result = []
-    for index, line in enumerate(lines):
-        after = (x["text"] for x in lines[index + 1 :] if x["role"] == "text")
-        following = next(after, "")
-        vertical = line["direction"] == "vertical"
-        words = word_boxes(
-            line["text"],
-            line["original"],
-            line["polygon"],
-            line_script(line["original"], script),
-            vertical,
-            line["marks"],
-        )
-        if line["role"] == "text":
-            for word, risk in zip(words, _risks(line, script), strict=True):
-                word["doubt"] = level(risk)
-        joins = joins_next(line["text"], following)
-        keeps = joins and keeps_hyphen(line["text"], following, occurs)
-        result.append(
-            line | {"words": words, "joins_next": joins, "keeps_hyphen": keeps}
-        )
-    return page | {"lines": result, "sections": sections(result, page["aspect"])}
-
-
-def _pages_at_once(settings: Settings):
-    """Asks a server how many pages it wants at once, but not before every page."""
-    known: dict[tuple, tuple[float, int]] = {}
-
-    def ask(name: str) -> int:
-        if name != "server":
-            # Cloud services count and limit requests, so they get one after the other.
-            return 1
-        config = settings.private(name)
-        key = config["url"], config["key"]
-        until, count = known.get(key, (0.0, 1))
-        if time.monotonic() > until:
-            try:
-                server = connect(config)
-                try:
-                    together = server.pages_at_once()
-                finally:
-                    server.close()
-                # While the server reads some pages, the next ones are made ready.
-                count = 2 * together if together > 1 else 1
-            except (RemoteError, KeyError, ValueError, TypeError):
-                count = 1
-            known[key] = time.monotonic() + 60, count
-        return count
-
-    return ask
-
-
 def create_app(data: Path, token: str, read=None, models=None, keys=None) -> FastAPI:
     """read, models and keys can replace OCR, language models and keychain, for tests."""
     files, cache = data / "files", data / "cache"
@@ -191,7 +127,8 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     make_room = process.close_large if process else lambda: None
     models = models or Models(settings, make_room)
     queue = Queue(
-        store, read or process.read, files, events.send, make_way=models.make_way, remote=settings.private, at_once=_pages_at_once(settings)
+        store, read or process.read, files, events.send, make_way=models.make_way, remote=settings.private, at_once=pages_at_once(settings),
+        busy=Lock(data / READING)
     )
     assistant = Assistant(store, models.helper, files, events.send)
     backups = Backups(data / "backups", store)
@@ -320,14 +257,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
 
     @api.get("/documents/{document}/pages/{number}", response_model=schemas.Page)
     def get_page(document: str, number: int):
-        page = store.page(document, number)
-        lines = store.lines(page["id"])
-        marked: dict[int, list] = {}
-        for item in store.page_highlights(page["id"]):
-            marked.setdefault(item["line_id"], []).append(item)
-        lines = [line | {"highlights": marked.get(line["id"], [])} for line in lines]
-        script = _page_script(store.document(document)["language"], lines)
-        return _full_page(page, lines, script, partial(store.occurs, document))
+        return full_page(store, document, number)
 
     @api.get(
         "/documents/{document}/pages/{number}/image",
@@ -362,12 +292,14 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         by_line: bool = False,
         edges: bool = False,
         marks: bool = True,
+        doubts: Annotated[int, Query(ge=0, le=3)] = 0,
     ):
         """The corrected text as a file. Pages that are not read yet have no text.
 
         breaks keeps the pages apart, by_line the lines, and edges the headers and
         footers of the pages. These do not concern PDFs. marks adds highlights and
-        notes to Word files and PDFs.
+        notes to Word files and PDFs. doubts marks words that may be wrong in every
+        format: 0 none, 1 few, 2 more, 3 many.
         """
         info = store.document(document)
         chosen = [
@@ -378,33 +310,21 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         if not chosen:
             raise HTTPException(422, "This document has no such pages")
 
-        def full(number: int) -> dict:
-            return get_page(document, number)
-
-        if format == "pdf":
-            try:
-                content = searchable(
-                    files / info["file"], chosen, lambda n: full(n)["lines"], marks
-                )
-            except (PyPdfError, ValueError, KeyError, TypeError) as problem:
-                reason = "This PDF cannot be changed. Please export the text instead"
-                raise HTTPException(422, reason) from problem
-        else:
-            write = {
-                "docx": export.word,
-                "md": export.markdown,
-                "txt": export.plain,
-            }[format]
-            sheets = [
-                export.sheet(full(page["number"]), by_line, edges, marks)
-                for page in chosen
-                if page["status"] == "done"
-            ]
-            if not any(sheet.passages for sheet in sheets):
-                raise HTTPException(422, "None of these pages has been read yet")
-            content = write(sheets, breaks, by_line)
-            if isinstance(content, str):
-                content = content.encode()
+        try:
+            content = write_document(
+                store,
+                document,
+                files / info["file"],
+                chosen,
+                format,
+                breaks,
+                by_line,
+                edges,
+                marks,
+                doubts,
+            )
+        except CannotExport as problem:
+            raise HTTPException(422, str(problem)) from problem
         return Response(content, media_type="application/octet-stream")
 
     @api.patch(
@@ -493,23 +413,10 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
     @api.get("/documents/{document}/doubts", response_model=list[schemas.Doubt])
     def doubts(document: str, least: Annotated[int, Query(ge=1, le=3)] = 2):
         """The words that may have been misread, in reading order."""
-        language = store.document(document)["language"]
-        pages = groupby(store.document_lines(document), key=lambda x: x["page"])
-        found = []
-        for number, page in pages:
-            lines = list(page)
-            script = _page_script(language, lines)
-            for line in lines:
-                risks = line["doubts"]
-                if line["role"] != "text" or not risks or level(max(risks)) < least:
-                    continue
-                words = pieces(line["text"], line_script(line["original"], script))
-                for index, risk in enumerate(_risks(line, script)):
-                    if level(risk) >= least:
-                        text = line["text"][slice(*words[index])]
-                        place = {"page": number, "line": line["id"], "word": index}
-                        found.append(place | {"text": text})
-        return found
+        return [
+            {x: item[x] for x in ("page", "line", "word", "text")}
+            for item in doubtful_words(store, document, least)
+        ]
 
     # Highlights
 
@@ -550,7 +457,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         found = store.line(line)
         document = found["document_id"]
         lines = store.lines(found["page_id"])
-        script = _page_script(store.document(document)["language"], lines)
+        script = page_script(store.document(document)["language"], lines)
         own = line_script(found["original"], script)
         words = [found["text"][a:b] for a, b in pieces(found["text"], own)]
         if choice.word >= len(words) or words[choice.word] != choice.text:

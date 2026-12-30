@@ -18,6 +18,9 @@ dependencies = [
   "uvicorn>=0.32",
 ]
 
+[project.scripts]
+ocrllm = "ocrllm.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 # The chat model on the Neural Engine. Needs macOS 27 and an Apple chip.

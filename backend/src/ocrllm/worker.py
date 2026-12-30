@@ -10,21 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ocrllm.awake import Awake
+from ocrllm.languages import LANGUAGES
 from ocrllm.remote import Offline
 from ocrllm.search import as_place, find_in, replacements
 
-LANGUAGES = {
-    "en": "latin",
-    "de": "latin",
-    "tr": "latin",
-    "el": "greek",
-    "ar": "arabic",
-    "ja": "japanese",
-    # Not chosen, or several languages in one document.
-    "auto": "mixed",
-}
-
-
+# The lock that the app holds in its folder while it reads pages on this computer.
+READING = "reading.lock"
 # Engines that need so much memory that no other large model fits beside them.
 LARGE = {"accurate"}
 # Each page on the way to a server keeps its picture in memory.
@@ -335,11 +326,12 @@ class Queue:
     On this computer that is one at a time. A server can be given several.
     """
 
-    def __init__(self, store, read, files: Path, report, make_way=lambda engine: None, remote=None, at_once=lambda name: 1):
+    def __init__(self, store, read, files: Path, report, make_way=lambda engine: None, remote=None, at_once=lambda name: 1, busy=None, may_read=lambda: True):
         """make_way is called with the engine's name before each page.
 
         remote gives the connection to a helper outside this computer by its name,
-        and at_once how many pages it wants at the same time.
+        and at_once how many pages it wants at the same time. busy is a lock that is held
+        while there are pages to read here, and may_read is asked before each of them.
         """
         self._store = store
         self._read = read
@@ -348,6 +340,8 @@ class Queue:
         self._make_way = make_way
         self._remote = remote
         self._at_once = at_once
+        self._busy = busy
+        self._may_read = may_read
         self._pool = ThreadPoolExecutor(MOST_AT_ONCE)
         self._running: set[Future] = set()
         # Page numbers of a document are settled by one page at a time.
@@ -374,6 +368,11 @@ class Queue:
         self._stopping = True
         self._wake.set()
 
+    def join(self) -> None:
+        """Waits until nothing is written to the library any more."""
+        self._thread.join(30)
+        self._pool.shutdown()
+
     def pause(self, now: bool, reason: str | None = None) -> None:
         """Remembers the pause, so that it outlasts the app."""
         self.paused, self.reason = now, reason
@@ -385,11 +384,15 @@ class Queue:
         while not self._stopping:
             page = None if self.paused else self._store.next_page(self.viewed)
             self._awake.set(page is not None or any(not x.done() for x in self._running))
-            if page is None:
+            outside = page is not None and page["helper"] in ("server", "cloud")
+            if self._busy and page and not outside:
+                self._busy.take()
+            elif self._busy:
+                self._busy.give()
+            if page is None or not (outside or self._may_read()):
                 self._wake.wait(1)
                 self._wake.clear()
                 continue
-            outside = page["helper"] in ("server", "cloud")
             most = min(MOST_AT_ONCE, self._at_once(page["helper"])) if outside else 1
             # A page for this computer waits until the others are back, and so do pages
             # for the server while it has enough to do.
@@ -405,6 +408,8 @@ class Queue:
                 if self.gentle and not outside:
                     self._rest(time.monotonic() - start)
         self._awake.set(False)
+        if self._busy:
+            self._busy.give()
 
     def _rest(self, worked: float) -> None:
         """Half as long as the page took. Stopping and pausing end it."""

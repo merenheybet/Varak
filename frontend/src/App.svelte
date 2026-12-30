@@ -77,7 +77,9 @@
   const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
 </script>
 
+<!-- The command line version can add files while this window is open. -->
 <svelte:window
+  onfocus={() => void editor.refresh()}
   bind:innerWidth={width}
   onkeydown={press}
   oncontextmenu={(event) => {

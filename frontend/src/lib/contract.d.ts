@@ -114,7 +114,8 @@ export interface paths {
          *
          *     breaks keeps the pages apart, by_line the lines, and edges the headers and
          *     footers of the pages. These do not concern PDFs. marks adds highlights and
-         *     notes to Word files and PDFs.
+         *     notes to Word files and PDFs. doubts marks words that may be wrong in every
+         *     format: 0 none, 1 few, 2 more, 3 many.
          */
         get: operations["export_document_api_v1_documents__document__export_get"];
         put?: never;
@@ -1625,6 +1626,7 @@ export interface operations {
                 by_line?: boolean;
                 edges?: boolean;
                 marks?: boolean;
+                doubts?: number;
             };
             header?: never;
             path: {

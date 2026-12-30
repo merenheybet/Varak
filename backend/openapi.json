@@ -326,7 +326,7 @@
   "/api/v1/documents/{document}/export": {
    "get": {
     "summary": "Export Document",
-    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines, and edges the headers and\nfooters of the pages. These do not concern PDFs. marks adds highlights and\nnotes to Word files and PDFs.",
+    "description": "The corrected text as a file. Pages that are not read yet have no text.\n\nbreaks keeps the pages apart, by_line the lines, and edges the headers and\nfooters of the pages. These do not concern PDFs. marks adds highlights and\nnotes to Word files and PDFs. doubts marks words that may be wrong in every\nformat: 0 none, 1 few, 2 more, 3 many.",
     "operationId": "export_document_api_v1_documents__document__export_get",
     "parameters": [
      {
@@ -419,6 +419,18 @@
        "type": "boolean",
        "default": true,
        "title": "Marks"
+      }
+     },
+     {
+      "name": "doubts",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 3,
+       "minimum": 0,
+       "default": 0,
+       "title": "Doubts"
       }
      }
     ],

@@ -206,7 +206,9 @@ def test_highlights_and_notes_reach_word():
             ElementTree.fromstring(archive.read(name))
     assert document.count("<w:shd ") == 2 and document.count("<w:commentReference ") == 1
     assert "".join(comments.itertext()) == "ask <her>later"
-    without = export.sheet(page(1, lines, [[1, 2], [3]]), False, marks=False)
+    without = export.sheet(
+        export.marked_up(page(1, lines, [[1, 2], [3]]), marks=False, doubts=0), False
+    )
     assert not any(x.marks for x in without.passages)
 
 
@@ -219,5 +221,100 @@ def test_own_highlights_reach_the_pdf(tmp_path):
     assert mark["/Subtype"] == "/Highlight" and mark["/Contents"] == "why"
     left, _, right, _ = mark["/Rect"]
     assert 80 < left < right < 230
-    data = searchable(tmp_path / "a.png", one, lambda n: lines, marks=False)
+    data = searchable(
+        tmp_path / "a.png",
+        one,
+        lambda n: export.marked_up(page(1, lines, []), False, 0)["lines"],
+    )
     assert "/Annots" not in PdfReader(io.BytesIO(data)).pages[0]
+
+
+def unsure(line, *words):
+    """The line with these words as very doubtful, and the first one less so."""
+    for word in line["words"]:
+        text = line["text"][word["start"] : word["end"]]
+        word["doubt"] = 3 if text in words else 1
+    return line
+
+
+def asked(lines, paragraphs, doubts=1):
+    return export.sheet(
+        export.marked_up(page(1, lines, paragraphs), True, doubts), by_line=False
+    )
+
+
+def test_doubtful_words_get_a_question_mark():
+    lines = [
+        unsure(line(1, "The *modem, city was", joins=False), "*modem,"),
+        unsure(line(2, "gro-", joins=True), "gro-"),
+        unsure(line(3, "wing (fast)."), "wing", "(fast)."),
+    ]
+    sheet = asked(lines, [[1, 2, 3]])
+    assert sheet.passages[0].text == "The *modem, city was growing (fast)."
+    shown = "The *modem(?), city was growing(?) (fast(?))."
+    assert export.plain([sheet], False, False) == shown + "\n"
+    assert "\\*modem(?), city" in export.markdown([sheet], False, False)
+    # The setting for many marks also shows words with little doubt.
+    assert "The(?)" in export.plain([asked(lines, [[1, 2, 3]], 3)], False, False)
+    assert "(?)" not in export.plain([asked(lines, [[1, 2, 3]], 0)], False, False)
+
+
+def test_the_question_mark_never_stands_inside_a_word():
+    halves = [
+        unsure(line(1, "seinen Kame-", joins=True), "Kame-"),
+        line(2, "raden, und wer-", joins=True),
+        unsure(line(3, "den."), "den."),
+    ]
+    text = export.plain([asked(halves, [[1, 2, 3]])], False, False)
+    assert text == "seinen Kameraden(?), und werden(?).\n"
+    signs = [unsure(line(1, "كانَ مولدهُ،", direction="rtl"), "مولدهُ،")]
+    text = export.plain([asked(signs, [[1]])], False, False)
+    assert text == "كانَ مولدهُ(?)،\n"
+
+
+def test_doubtful_words_are_yellow_in_word_and_tell_from_highlights():
+    lines = [unsure(line(1, "The modem city"), "modem")]
+    lines[0]["highlights"] = [
+        {"start": 0, "end": 9, "color": "yellow", "note": "", "source": "scan"}
+    ]
+    with zipfile.ZipFile(io.BytesIO(export.word([asked(lines, [[1]])], False, False))) as z:
+        text = z.read("word/document.xml").decode()
+    ElementTree.fromstring(text)
+    assert text.count('<w:u w:val="dotted"/>') == 1
+    assert '<w:u w:val="dotted"/><w:shd w:val="clear" w:color="auto" w:fill="FFF29A"/>' in text
+
+
+def test_doubtful_words_in_tables():
+    lines = [unsure(line(1, "Coal 1,234"), "1,234"), line(2, "Iron 5")]
+    cells = lambda key, a, b: {"line": key, "start": a, "end": b}
+    rows = [
+        [
+            {"column": 0, "span": 1, "parts": [cells(1, 0, 4)]},
+            {"column": 1, "span": 1, "parts": [cells(1, 5, 10)]},
+        ],
+        [
+            {"column": 0, "span": 1, "parts": [cells(2, 0, 4)]},
+            {"column": 1, "span": 1, "parts": [cells(2, 5, 6)]},
+        ],
+    ]
+    table = {"columns": 2, "heads": 0, "rows": rows}
+    content = page(1, lines, []) | {
+        "sections": [{"kind": "table", "paragraphs": [], "table": table}]
+    }
+    sheet = export.sheet(export.marked_up(content, True, 1), False)
+    assert export.plain([sheet], False, False) == "Coal\t1,234(?)\nIron\t5\n"
+    assert "| Coal | 1,234(?) |" in export.markdown([sheet], False, False)
+    data = export.word([sheet], False, False)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        text = z.read("word/document.xml").decode()
+    assert "\ue000" not in text and text.count("dotted") == 1
+
+
+def test_doubtful_words_are_marked_on_the_scan(tmp_path):
+    Image.new("RGB", (400, 600), "white").save(tmp_path / "a.png")
+    lines = [unsure(line(1, "The modem city"), "modem")]
+    chosen = export.marked_up(page(1, lines, []), True, 1)["lines"]
+    one = [{"number": 1, "angle": 0}]
+    data = searchable(tmp_path / "a.png", one, lambda n: chosen)
+    marks = PdfReader(io.BytesIO(data)).pages[0]["/Annots"]
+    assert [x.get_object()["/Subtype"] for x in marks] == ["/Highlight"]

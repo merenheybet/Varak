@@ -339,7 +339,7 @@ def _add_highlights(writer: PdfWriter, page: PageObject, lines: list[dict]) -> N
 
 
 def searchable(
-    file: Path, pages: Iterable[dict], lines_of: Callable, marks: bool = True
+    file: Path, pages: Iterable[dict], lines_of: Callable
 ) -> bytes:
     """pages need number and angle. lines_of(number) gives the lines, or nothing.
 
@@ -358,7 +358,7 @@ def searchable(
         if not lines:
             continue
         if state == "visible":
-            if marks and not angle:
+            if not angle:
                 _add_highlights(writer, page, lines)
             continue
         if state == "hidden":
@@ -376,8 +376,7 @@ def searchable(
         layer[NameObject("/Resources")] = _entries(Font=_entries(OCR=letters.font))
         shown.merge_page(layer)
         shown.compress_content_streams()
-        if marks:
-            _add_highlights(writer, shown, lines)
+        _add_highlights(writer, shown, lines)
     letters.finish()
     data = io.BytesIO()
     writer.write(data)

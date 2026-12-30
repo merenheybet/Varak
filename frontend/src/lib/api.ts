@@ -113,7 +113,7 @@ export const api = {
     }),
   export: async (
     id: string,
-    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean; edges: boolean; marks: boolean },
+    choice: { format: Format; first: number; last: number; breaks: boolean; by_line: boolean; edges: boolean; marks: boolean; doubts: number },
   ) => {
     const query = new URLSearchParams(
       Object.entries(choice).map(([name, value]) => [name, String(value)]),

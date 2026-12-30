@@ -85,7 +85,8 @@ class Missing(LookupError):
 
 
 class Store:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, visit: bool = False):
+        """visit is for a program that only adds something while another may be at work."""
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
@@ -93,9 +94,11 @@ class Store:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA foreign_keys = ON")
         self._update()
+        if not visit:
+            self._end_old_work()
 
     def _update(self) -> None:
-        """Brings a database of an earlier version up to date, and ends old work."""
+        """Brings a database of an earlier version up to date."""
         self._db.executescript(_SCHEMA)
         old = {row["name"] for row in self._db.execute("PRAGMA table_info(documents)")}
         if "handwritten" in old:
@@ -108,7 +111,9 @@ class Store:
             for name, kind in columns.items():
                 if name not in known:
                     self._db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
-        # Work that was interrupted by a crash starts again.
+
+    def _end_old_work(self) -> None:
+        """Work that was interrupted by a crash starts again."""
         self._db.execute("UPDATE pages SET status = 'queued' WHERE status = 'running'")
         self._db.execute(
             "UPDATE messages SET state = 'failed', text = 'This was interrupted.'"
@@ -132,6 +137,7 @@ class Store:
         with self._lock:
             source.backup(self._db)
             self._update()
+            self._end_old_work()
 
     @contextmanager
     def _write(self):
@@ -165,6 +171,7 @@ class Store:
         pages: list[float],
         prepare: bool = False,
         reader: str = "local",
+        status: str = "queued",
     ) -> str:
         """pages holds each page's width divided by its height."""
         key = uuid.uuid4().hex
@@ -175,9 +182,45 @@ class Store:
                 (key, name, file, language, accurate, time.time(), prepare, reader),
             )
             db.executemany(
-                "INSERT INTO pages (document_id, number, aspect) VALUES (?, ?, ?)",
-                [(key, number, aspect) for number, aspect in enumerate(pages, 1)],
+                "INSERT INTO pages (document_id, number, aspect, status)"
+                " VALUES (?, ?, ?, ?)",
+                [(key, number, aspect, status) for number, aspect in enumerate(pages, 1)],
             )
+        return key
+
+    def take_document(self, source: "Store", document: str, name: str, file: str) -> str:
+        """Copies a document that another library has read. Returns its key here."""
+        info = source.document(document)
+        key = uuid.uuid4().hex
+
+        def insert(db, table: str, row: dict) -> int:
+            names = ", ".join(f'"{column}"' for column in row)
+            spots = ", ".join("?" * len(row))
+            return db.execute(
+                f"INSERT INTO {table} ({names}) VALUES ({spots})", tuple(row.values())
+            ).lastrowid
+
+        with self._write() as db:
+            head = {x: info[x] for x in ("language", "accurate", "prepare", "reader")}
+            insert(
+                db,
+                "documents",
+                head | {"id": key, "name": name, "file": file, "created": time.time()},
+            )
+            for page in source._all("SELECT * FROM pages WHERE document_id = ?", document):
+                old = page.pop("id")
+                # Nothing starts to be read in the other library by itself.
+                if page["status"] not in ("done", "failed"):
+                    page["status"] = "cancelled"
+                page_id = insert(db, "pages", page | {"document_id": key})
+                lines = {}
+                for line in source._all("SELECT * FROM lines WHERE page_id = ?", old):
+                    line_id = line.pop("id")
+                    lines[line_id] = insert(db, "lines", line | {"page_id": page_id})
+                for item in source._all("SELECT * FROM highlights WHERE page_id = ?", old):
+                    del item["id"]
+                    place = {"page_id": page_id, "line_id": lines.get(item["line_id"])}
+                    insert(db, "highlights", item | place)
         return key
 
     def documents(self) -> list[dict]:
@@ -201,6 +244,10 @@ class Store:
         self.document(key)
         with self._write() as db:
             db.execute("DELETE FROM documents WHERE id = ?", (key,))
+
+    def set_file(self, key: str, file: str) -> None:
+        with self._write() as db:
+            db.execute("UPDATE documents SET file = ? WHERE id = ?", (file, key))
 
     def set_prepare(self, key: str, prepare: bool) -> None:
         self.document(key)
@@ -305,6 +352,19 @@ class Store:
                 " AND status != 'running'",
                 (reader, document, number, number),
             )
+
+    def choose_pages(self, document: str, numbers: set[int]) -> None:
+        """Queues those of these pages that have not been read, and no others."""
+        with self._write() as db:
+            for page in db.execute(
+                "SELECT id, number, status FROM pages WHERE document_id = ?", (document,)
+            ).fetchall():
+                if page["status"] != "done":
+                    status = "queued" if page["number"] in numbers else "cancelled"
+                    db.execute(
+                        "UPDATE pages SET status = ?, error = NULL WHERE id = ?",
+                        (status, page["id"]),
+                    )
 
     def cancel(self, document: str) -> None:
         with self._write() as db:

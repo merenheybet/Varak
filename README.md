@@ -13,6 +13,12 @@ As a Mac app: `desktop/mac/build.sh`, then open `desktop/mac/dist/OCRLLM.app`. F
 needs this folder, because the backend runs from here. For Windows,
 `desktop/windows/build.sh` makes a package that can be copied to another computer.
 
+On the command line, for single files and whole folders, see [docs/cli.md](docs/cli.md):
+
+```bash
+backend/.venv/bin/ocrllm books -r -f docx -o results
+```
+
 First-time setup needs Python 3.14, Node, `llama.cpp`, and Apple's Command Line Tools for the Mac app:
 
 ```bash

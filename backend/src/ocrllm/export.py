@@ -2,6 +2,7 @@
 
 import io
 import re
+import unicodedata
 import zipfile
 from dataclasses import dataclass, field, replace
 from xml.sax.saxutils import escape
@@ -42,6 +43,8 @@ class Mark:
     end: int
     color: str
     note: str
+    # A word that may have been misread, not a highlight.
+    doubt: bool = False
 
 
 @dataclass
@@ -67,13 +70,83 @@ class Sheet:
         return f"Page {self.number}{printed}"
 
 
+# Around doubtful words in tables, whose cells are plain text. Never part of a text.
+_FROM, _TO = "\ue000", "\ue001"
+_AROUND = re.compile(f"[{_FROM}{_TO}]")
+_ASK = "(?)"
+
+
+def _is_letter(char: str) -> bool:
+    # Arabic vowel signs belong to the letter before them.
+    return char.isalnum() or unicodedata.category(char).startswith("M")
+
+
+def _whole_words(text: str, marks: list[Mark]) -> list[Mark]:
+    """Doubtful halves of words that stood on two lines become doubtful words."""
+    result: list[Mark] = []
+    for mark in marks:
+        start, end = mark.start, mark.end
+        if script_of(text[start:end]) != "japanese":
+            while start and _is_letter(text[start - 1]):
+                start -= 1
+            while end < len(text) and _is_letter(text[end]):
+                end += 1
+        if result and start < result[-1].end:
+            result[-1] = replace(result[-1], end=max(end, result[-1].end))
+        else:
+            result.append(replace(mark, start=start, end=end))
+    return result
+
+
+def _doubtful(line: dict, amount: int) -> list[tuple[int, int]]:
+    """Where words stand that may be wrong, without the punctuation around them."""
+    result: list[tuple[int, int]] = []
+    for word in line["words"]:
+        if word.get("doubt", 0) < 4 - amount:
+            continue
+        text = line["text"][word["start"] : word["end"]]
+        letters = [index for index, char in enumerate(text) if _is_letter(char)]
+        if not letters:
+            continue
+        start, end = word["start"] + letters[0], word["start"] + letters[-1] + 1
+        if result and result[-1][1] == start:
+            # Japanese has no spaces, so its pieces are parts of longer words.
+            result[-1] = result[-1][0], end
+        else:
+            result.append((start, end))
+    return result
+
+
+def marked_up(page: dict, marks: bool, doubts: int) -> dict:
+    """The page with the highlights that belong into the file.
+
+    marks keeps highlights and notes. doubts adds the words that may be wrong, from
+    0 for none to 3 for many.
+    """
+    lines = []
+    for line in page["lines"]:
+        kept = list(line.get("highlights", ())) if marks else []
+        if doubts:
+            look = {"color": "yellow", "note": "", "source": "user", "doubt": True}
+            kept += [
+                look | {"start": start, "end": end}
+                for start, end in _doubtful(line, doubts)
+            ]
+        lines.append(line | {"highlights": kept})
+    return page | {"lines": lines}
+
+
 def _joined(lines: list[dict]) -> tuple[str, list[Mark]]:
     """The lines as running text, with split words put together again, and highlights."""
     text = ""
     marks: list[Mark] = []
+    doubts: list[Mark] = []
     for index, line in enumerate(lines):
         for item in line.get("highlights", ()):
             start, end = len(text) + item["start"], len(text) + item["end"]
+            if item.get("doubt"):
+                doubts.append(Mark(start, end, item["color"], "", True))
+                continue
             before = marks[-1] if marks else None
             # One stroke of the pen often goes on in the next line.
             if (
@@ -95,12 +168,20 @@ def _joined(lines: list[dict]) -> tuple[str, list[Mark]]:
             text += " "
     # Hyphens may be gone from the end of a line.
     marks = [replace(x, end=min(x.end, len(text))) for x in marks]
-    return text, marks
+    return text, marks + _whole_words(text, doubts)
 
 
 def _grid(table: dict, lines: dict[int, dict]) -> Grid:
+    def part(line: dict, start: int, end: int) -> str:
+        text = line["text"][start:end]
+        for item in sorted(line.get("highlights", ()), key=lambda x: -x["start"]):
+            a, b = max(item["start"], start) - start, min(item["end"], end) - start
+            if item.get("doubt") and a < b:
+                text = f"{text[:a]}{_FROM}{text[a:b]}{_TO}{text[b:]}"
+        return text
+
     def text(cell: dict, head: bool) -> str:
-        parts = (lines[x["line"]]["text"][x["start"] : x["end"]] for x in cell["parts"])
+        parts = (part(lines[x["line"]], x["start"], x["end"]) for x in cell["parts"])
         found = _CONTROL.sub("", " ".join(parts))
         # Rows of dots only lead the eye from a label to its number.
         return found if head else re.sub(r"[\s.·…]+$", "", found)
@@ -115,16 +196,9 @@ def _grid(table: dict, lines: dict[int, dict]) -> Grid:
     return Grid(table["columns"], table["heads"], rows)
 
 
-def sheet(
-    page: dict, by_line: bool, edges: bool = False, marks: bool = True
-) -> Sheet:
-    """page is what the API returns for one page. edges keeps headers and footers.
-
-    marks keeps highlights and notes.
-    """
+def sheet(page: dict, by_line: bool, edges: bool = False) -> Sheet:
+    """page is what the API returns for one page. edges keeps headers and footers."""
     lines = {line["id"]: line for line in page["lines"]}
-    if not marks:
-        lines = {key: line | {"highlights": []} for key, line in lines.items()}
     printed = next(
         (x["text"].strip() for x in page["lines"] if x["role"] == "page_number"), None
     )
@@ -170,11 +244,22 @@ def running(sheets: list[Sheet]) -> list[Passage]:
     return result
 
 
+def _asking(passage: Passage) -> str:
+    """The text with a question mark after each word that may be wrong."""
+    if passage.grid:
+        return passage.text.replace(_FROM, "").replace(_TO, _ASK)
+    text = passage.text
+    for mark in sorted(passage.marks, key=lambda x: -x.end):
+        if mark.doubt:
+            text = text[: mark.end] + _ASK + text[mark.end :]
+    return text
+
+
 def plain(sheets: list[Sheet], breaks: bool, by_line: bool) -> str:
     gap = "\n" if by_line else "\n\n"
     if not breaks:
-        return gap.join(x.text for x in running(sheets)) + "\n"
-    parts = [f"[{x.title}]\n\n{gap.join(p.text for p in x.passages)}" for x in sheets]
+        return gap.join(_asking(x) for x in running(sheets)) + "\n"
+    parts = [f"[{x.title}]\n\n{gap.join(_asking(p) for p in x.passages)}" for x in sheets]
     return "\n\n".join(parts) + "\n"
 
 
@@ -188,13 +273,17 @@ def _quiet(text: str) -> str:
 def _marked(passage: Passage) -> str:
     if passage.grid:
         rows = [
-            "| " + " | ".join(_quiet(text) for text in row) + " |"
+            "| "
+            + " | ".join(
+                _quiet(text).replace(_FROM, "").replace(_TO, _ASK) for text in row
+            )
+            + " |"
             for row in passage.grid.full_rows()
         ]
         # Markdown tables have exactly one row of headings.
         rows.insert(1, "|" + " --- |" * passage.grid.columns)
         return "\n".join(rows)
-    text = _quiet(passage.text)
+    text = _quiet(_asking(passage))
     if passage.kind in ("title", "heading"):
         return f"{'#' if passage.kind == 'title' else '##'} {text}"
     return f"*{text}*" if passage.kind == "caption" else text
@@ -273,8 +362,16 @@ _FILLS = {
 }
 
 
-def _run(text: str, rtl: bool, bold: bool = False, color: str | None = None) -> str:
+def _run(
+    text: str,
+    rtl: bool,
+    bold: bool = False,
+    color: str | None = None,
+    doubt: bool = False,
+) -> str:
     look = "<w:b/><w:bCs/>" if bold else ""
+    # Dots under the word tell it from a passage that was highlighted.
+    look += '<w:u w:val="dotted"/>' if doubt else ""
     if color:
         look += f'<w:shd w:val="clear" w:color="auto" w:fill="{_FILLS[color]}"/>'
     look += "<w:rtl/>" if rtl else ""
@@ -296,9 +393,10 @@ def _runs(passage: Passage, notes: list[str]) -> str:
         for key, mark in enumerate(noted, first):
             if mark.start == start:
                 result += f'<w:commentRangeStart w:id="{key}"/>'
-        colors = [x.color for x in passage.marks if x.start <= start and end <= x.end]
-        color = colors[-1] if colors else None
-        result += _run(passage.text[start:end], passage.rtl, color=color)
+        here = [x for x in passage.marks if x.start <= start and end <= x.end]
+        color = here[-1].color if here else None
+        doubt = any(x.doubt for x in here)
+        result += _run(passage.text[start:end], passage.rtl, color=color, doubt=doubt)
         for key, mark in enumerate(noted, first):
             if mark.end == end:
                 result += (
@@ -338,7 +436,11 @@ def _table(grid: Grid, rtl: bool) -> str:
 
     def cell(text: str, span: int, bold: bool) -> str:
         wide = f'<w:gridSpan w:val="{span}"/>' if span > 1 else ""
-        run = _run(text, rtl, bold) if text else ""
+        run = "".join(
+            _run(piece, rtl, bold, "yellow" if index % 2 else None, index % 2 == 1)
+            for index, piece in enumerate(_AROUND.split(text))
+            if piece
+        )
         return f"<w:tc><w:tcPr>{wide}</w:tcPr><w:p>{flow}{run}</w:p></w:tc>"
 
     rows = []
