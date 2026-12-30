@@ -13,7 +13,7 @@ As a Mac app: `desktop/mac/build.sh`, then open `desktop/mac/dist/OCRLLM.app`. F
 needs this folder, because the backend runs from here. For Windows,
 `desktop/windows/build.sh` makes a package that can be copied to another computer.
 
-First-time setup needs Python 3.14, Node, `llama.cpp`, and Rust for the Mac app:
+First-time setup needs Python 3.14, Node, `llama.cpp`, and Apple's Command Line Tools for the Mac app:
 
 ```bash
 (cd backend && python3.14 -m venv .venv && .venv/bin/pip install --pre -e '.[dev,neural]')  # leave out neural on other systems
