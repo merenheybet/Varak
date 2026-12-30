@@ -38,7 +38,7 @@ The frontend must be replaceable without changing the backend.
 
 - The only connection is a versioned local API under `/api/v1`: HTTP for requests, plus an event stream for progress and new results.
 - The backend's OpenAPI document is the contract. Frontend types are generated from it, never written by hand. Event payloads are defined as schemas in the same document.
-- `backend/`, `frontend/` and `shell/` are separate top-level folders with their own dependencies. None imports code from another.
+- `backend/`, `frontend/` and `desktop/` (the windows, called shell below) are separate top-level folders with their own dependencies. None imports code from another.
 - The frontend never reads the database, document files or models directly.
 - Flagging, suggestion checks, version history, paragraph joining and export all live in the backend.
 - The API describes documents, not screens. It has no endpoints shaped around a particular view and returns no HTML or CSS.

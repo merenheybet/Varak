@@ -161,3 +161,24 @@ def test_reading_pauses_when_the_server_is_gone(tmp_path):
     until(lambda: status() == ["done"] * 3)
     assert queue.reason is None
     queue.stop()
+
+
+def test_reading_gently_rests_after_each_page(tmp_path):
+    store, times = Store(tmp_path / "a.db"), []
+
+    def read(task):
+        times.append(time.monotonic())
+        time.sleep(0.4)
+        return {"lines": [], "angle": 0.0, "aspect": 0.7}
+
+    queue = Queue(store, read, tmp_path, lambda event: None)
+    queue.set_gentle(True)
+    store.add_document("a.pdf", "a", "en", False, [0.7] * 3)
+    queue.start()
+    limit = time.monotonic() + 5
+    while len(times) < 3 and time.monotonic() < limit:
+        time.sleep(0.02)
+    queue.stop()
+    # Each page takes 0.4 seconds, and the rest after it half of that.
+    assert all(b - a > 0.55 for a, b in zip(times, times[1:]))
+    assert Queue(store, read, tmp_path, lambda event: None).gentle

@@ -99,7 +99,8 @@ export const api = {
   viewed: (document: string, number: number) =>
     call("PUT", "/viewed", { document, number }),
   queue: () => json<Schemas["QueueState"]>("GET", "/queue"),
-  setPaused: (paused: boolean) => json<{ paused: boolean }>("PUT", "/queue", { paused }),
+  setPaused: (paused: boolean) => json<Schemas["QueueState"]>("PUT", "/queue", { paused }),
+  setGentle: (paused: boolean, gentle: boolean) => json<Schemas["QueueState"]>("PUT", "/queue", { paused, gentle }),
   edit: (line: number, text: string, expected: string) =>
     json<Page>("PATCH", `/lines/${line}`, { text, expected }),
   search: (id: string, query: string) =>

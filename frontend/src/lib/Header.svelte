@@ -24,6 +24,7 @@
       "open", "export", ...(failed ? (["readFailed"] as const) : []), null,
       "sidebar", "pictures", null,
       "next", "previous", null,
+      "gentle",
       "settings",
     ];
     return names.map((name) => name && item(name));

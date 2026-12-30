@@ -2973,6 +2973,18 @@
       ],
       "title": "Reason",
       "description": "Why reading has paused by itself, if it has"
+     },
+     "gentle": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gentle",
+      "description": "Rests after each page. Null leaves it as it is"
      }
     },
     "type": "object",

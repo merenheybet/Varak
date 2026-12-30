@@ -52,12 +52,29 @@
       if (!found) return;
       const box = found.getBoundingClientRect();
       const view = area.getBoundingClientRect();
-      if (line < 0) area.scrollBy({ top: box.top - view.top });
+      if (line < 0) {
+        area.scrollBy({ top: box.top - view.top });
+        void hold(found, target);
+      }
       else if (box.top < view.top + 20 || box.bottom > view.bottom - 40)
         area.scrollBy({ top: box.top - view.top - view.height / 2, behavior: "smooth" });
       if (line >= 0) editor.hover = target.spot;
     });
   });
+
+  /** Pages above can still change their height while they load, so this looks again. */
+  async function hold(page: HTMLElement, target: typeof editor.target) {
+    let moved = false;
+    const stop = () => (moved = true);
+    // As soon as the user scrolls, the place is theirs.
+    for (const name of ["wheel", "pointerdown", "keydown"]) area.addEventListener(name, stop, { once: true });
+    for (const pause of [60, 140, 300, 500]) {
+      await new Promise((done) => setTimeout(done, pause));
+      if (moved || !area || editor.target !== target || !page.isConnected) return;
+      const off = page.getBoundingClientRect().top - area.getBoundingClientRect().top;
+      if (Math.abs(off) > 1) area.scrollBy({ top: off });
+    }
+  }
 
   // Pages above the view change height when they load. This keeps the text still.
   let heights = new WeakMap<Element, number>();

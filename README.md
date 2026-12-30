@@ -9,9 +9,9 @@ scan is on the left, the text on the right, and both are linked word by word.
 ./dev.sh                       # the app in the browser, at http://127.0.0.1:5173
 ```
 
-As a Mac app: `cd shell && npm install && npm run build`, then open
-`shell/target/release/bundle/macos/OCRLLM.app`. For now it needs this folder, because
-the backend runs from here.
+As a Mac app: `desktop/mac/build.sh`, then open `desktop/mac/dist/OCRLLM.app`. For now it
+needs this folder, because the backend runs from here. For Windows,
+`desktop/windows/build.sh` makes a package that can be copied to another computer.
 
 First-time setup needs Python 3.14, Node, `llama.cpp`, and Rust for the Mac app:
 
@@ -28,7 +28,7 @@ Models are downloaded into `models/` when they are first needed.
 |---|---|
 | `backend/` | OCR, storage, search, chat. A local API, see its `openapi.json` |
 | `frontend/` | The interface, in Svelte. Knows only the API |
-| `shell/` | The desktop window, in Rust |
+| `desktop/` | The windows for Mac and Windows around the interface |
 | `remote/` | A small server for another computer that does the heavy reading |
 | `bench/` | Measures accuracy and speed of models and versions |
 

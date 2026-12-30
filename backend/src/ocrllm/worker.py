@@ -355,6 +355,8 @@ class Queue:
         self._finished = 0.0
         self._wake = threading.Event()
         self._stopping = False
+        # Rests after each page, so that the computer stays cooler and quieter.
+        self.gentle = store.remembered("gentle") == "yes"
         self._awake = Awake()
         self.paused = store.remembered("paused") == "yes"
         # Why reading has paused by itself, if it has.
@@ -398,8 +400,27 @@ class Queue:
             if most > 1:
                 self._running.add(self._pool.submit(self._work, page, engine))
             else:
+                start = time.monotonic()
                 self._work(page, engine)
+                if self.gentle and not outside:
+                    self._rest(time.monotonic() - start)
         self._awake.set(False)
+
+    def _rest(self, worked: float) -> None:
+        """Half as long as the page took. Stopping and pausing end it."""
+        until = time.monotonic() + min(20, worked / 2)
+        while self.gentle and not self.paused and not self._stopping:
+            left = until - time.monotonic()
+            if left <= 0:
+                return
+            self._wake.wait(left)
+            self._wake.clear()
+
+    def set_gentle(self, now: bool) -> None:
+        self.gentle = now
+        self._store.remember("gentle", "yes" if now else "no")
+        self._report({"type": "queue"})
+        self.wake()
 
     def _apply_rules(self, page: dict) -> None:
         """Makes the changes that were asked for before this page had been read."""

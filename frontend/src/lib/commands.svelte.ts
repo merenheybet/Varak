@@ -74,6 +74,7 @@ export const commands = {
   zoomFit: { title: () => "Fit Scan to Width", run: () => editor.setZoom(1), shortcut: "alt+mod+0", document: true, typing: true },
   pictures: { title: () => (editor.pictures ? "Show Page Numbers Only" : "Show Page Pictures"), run: () => editor.setPictures(!editor.pictures), document: true },
   readFailed: { title: () => "Read Failed Pages Again", run: () => void editor.readFailed(), document: true },
+  gentle: { title: () => (editor.gentle ? "Read at Full Speed" : "Read Gently"), run: () => void editor.setGentle(!editor.gentle) },
   pause: { title: () => (editor.paused ? "Resume Reading" : "Pause Reading"), run: () => void editor.setPaused(!editor.paused) },
 } satisfies Record<string, Command>;
 
@@ -96,7 +97,7 @@ export const bar: [string, (CommandName | null)[]][] = [
   ["File", ["open", "library", null, "close", "export"]],
   ["Edit", ["undo", "redo", null, "find"]],
   ["View", ["both", "scan", "text", null, "lines", "full", null, "zoomIn", "zoomOut", "zoomFit", null, "larger", "smaller", "normal", null, "sidebar", "pictures", null, "highlights", "chat"]],
-  ["Document", ["next", "previous", "settle", null, "pause", "readFailed"]],
+  ["Document", ["next", "previous", "settle", null, "pause", "gentle", "readFailed"]],
   ["App", ["settings"]],
 ];
 

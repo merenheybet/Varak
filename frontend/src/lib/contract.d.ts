@@ -1141,6 +1141,11 @@ export interface components {
              * @description Why reading has paused by itself, if it has
              */
             reason?: string | null;
+            /**
+             * Gentle
+             * @description Rests after each page. Null leaves it as it is
+             */
+            gentle?: boolean | null;
         };
         /** ReadAgain */
         ReadAgain: {

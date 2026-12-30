@@ -108,6 +108,8 @@ class Editor {
   helper = $state<Helper>("local");
   settings = $state.raw<Settings | null>(null);
   paused = $state(false);
+  /** Whether reading rests after each page. */
+  gentle = $state(false);
   connected = $state(true);
   notice = $state<string | null>(null);
   /** Something the notice offers to do. */
@@ -384,7 +386,9 @@ class Editor {
   async refresh(first = false): Promise<void> {
     await this.try(async () => {
       this.docs = await api.documents();
-      this.paused = (await api.queue()).paused;
+      const queue = await api.queue();
+      this.paused = queue.paused;
+      this.gentle = !!queue.gentle;
     });
     if (first) {
       const known = new Set(this.docs.map((d) => d.id));
@@ -512,6 +516,7 @@ class Editor {
       const queue = await this.try(() => api.queue());
       if (!queue) return;
       this.paused = queue.paused;
+      this.gentle = !!queue.gentle;
       if (queue.reason) this.say(`${queue.reason}. Reading is paused until you resume it.`);
       return;
     }
@@ -731,6 +736,13 @@ class Editor {
     );
     await this.#loadMessages();
     return !!sent;
+  }
+
+  async setGentle(gentle: boolean): Promise<void> {
+    const queue = await this.try(() => api.setGentle(this.paused, gentle));
+    if (!queue) return;
+    this.gentle = !!queue.gentle;
+    this.say(gentle ? "Reading now rests after each page. It takes about half as long again" : "Reading at full speed");
   }
 
   async setPaused(paused: boolean): Promise<void> {

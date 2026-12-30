@@ -443,12 +443,15 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
 
     @api.get("/queue", response_model=schemas.QueueState)
     def get_queue():
-        return {"paused": queue.paused, "reason": queue.reason}
+        return {"paused": queue.paused, "reason": queue.reason, "gentle": queue.gentle}
 
     @api.put("/queue", response_model=schemas.QueueState)
     def set_queue(state: schemas.QueueState):
-        queue.pause(state.paused)
-        return state
+        if state.gentle is not None:
+            queue.set_gentle(state.gentle)
+        if state.paused != queue.paused:
+            queue.pause(state.paused)
+        return get_queue()
 
     # Backups
 

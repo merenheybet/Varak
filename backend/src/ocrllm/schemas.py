@@ -329,6 +329,9 @@ class QueueState(BaseModel):
     reason: str | None = Field(
         default=None, description="Why reading has paused by itself, if it has"
     )
+    gentle: bool | None = Field(
+        default=None, description="Rests after each page. Null leaves it as it is"
+    )
 
 
 class Viewed(BaseModel):
