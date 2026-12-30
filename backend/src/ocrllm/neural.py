@@ -6,9 +6,15 @@ It runs in a process of its own, because its software is still new.
 
 import importlib.util
 import multiprocessing
+import os
 import platform
+import shutil
+import tempfile
 import threading
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
 MODEL = "gemma-e2b-ane"
 CONTEXT = 4096
@@ -25,6 +31,41 @@ def available() -> bool:
     return all(importlib.util.find_spec(name) for name in names)
 
 
+@contextmanager
+def _tidy(folder: Path | None = None, old: float = 600):
+    """Removes what loading the model leaves behind, about 1 GB each time.
+
+    LiteRT unpacks the model into the temporary folder and never deletes it. Nothing needs
+    these files once the model is loaded. Those of an earlier crash go as well.
+    """
+    import fcntl  # Only exists where this model does.
+
+    folder = folder or Path(tempfile.gettempdir())
+    graphs = folder / "com.apple.MetalPerformanceShadersGraph"
+    # Two apps must not delete each other's files while they are loading.
+    with open(folder / "ocrllm-loading.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        known = set(folder.glob("litert_coreai_*"))
+        try:
+            yield
+        finally:
+            for path in folder.glob("litert_coreai_*"):
+                try:
+                    stale = time.time() - path.stat().st_mtime > old
+                except OSError:
+                    continue
+                if path not in known or stale:
+                    shutil.rmtree(path, ignore_errors=True)
+            for path in graphs.glob(f"mpsgraph-{os.getpid()}-*"):
+                shutil.rmtree(path, ignore_errors=True)
+            # Of other programs in this folder nothing is known, so only files that have
+            # the names of this model's are taken for leftovers of a crash.
+            for file in graphs.glob("mpsgraph-*/**/decode_*_ANE_region_*.mlir"):
+                if file.exists() and time.time() - file.stat().st_mtime > old:
+                    left = file.relative_to(graphs).parts[0]
+                    shutil.rmtree(graphs / left, ignore_errors=True)
+
+
 def _serve(pipe) -> None:
     import litert_lm as lib
 
@@ -33,9 +74,10 @@ def _serve(pipe) -> None:
     lib.set_min_log_severity(lib.LogSeverity.FATAL)
     try:
         path, _ = MODELS[MODEL].fetch()
-        engine = lib.Engine(
-            str(path), backend=lib.Backend.NPU(), max_num_tokens=CONTEXT
-        )
+        with _tidy():
+            engine = lib.Engine(
+                str(path), backend=lib.Backend.NPU(), max_num_tokens=CONTEXT
+            )
     except Exception as problem:
         pipe.send(("error", f"{type(problem).__name__}: {problem}"[:300]))
         return
