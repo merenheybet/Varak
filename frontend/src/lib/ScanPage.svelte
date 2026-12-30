@@ -112,8 +112,8 @@
     position: relative;
     margin: 0 auto 14px;
     background: #fff;
-    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 20%), 0 2px 6px rgb(0 0 0 / 16%);
-    border-radius: 4px;
+    box-shadow: 0 0 0 1px var(--separator), 0 4px 16px rgb(20 24 40 / 10%);
+    border-radius: 6px;
     cursor: pointer;
   }
 

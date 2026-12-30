@@ -52,7 +52,7 @@
   }}
 ></div>
 <div
-  class="menu glass dense"
+  class="menu float"
   role="menu"
   tabindex="-1"
   bind:this={node}
@@ -103,9 +103,10 @@
     justify-content: space-between;
     gap: 24px;
     width: 100%;
-    min-height: 24px;
+    min-height: 30px;
     padding: 0 10px;
     border-radius: 9px;
+    font-weight: 450;
     background: none;
   }
 

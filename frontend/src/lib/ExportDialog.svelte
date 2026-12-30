@@ -37,8 +37,11 @@
       const part = first > 1 || last < count ? ` ${first}-${last}` : "";
       const name = `${doc.name.replace(/\.[^.]+$/, "")}${part}.${format}`;
       try {
-        editor.say(`Saved ${name} in ${await save(name, blob)}`);
-        dialog.close();
+        const saved = await save(name, blob);
+        if (saved) {
+          editor.say(`Saved ${saved}`);
+          dialog.close();
+        }
       } catch (problem) {
         editor.say(`The file could not be saved: ${problem}`);
       }

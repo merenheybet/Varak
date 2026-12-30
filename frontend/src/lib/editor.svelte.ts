@@ -97,6 +97,8 @@ class Editor {
   same = $state(0);
   /** The text that is selected, which a question in the chat is about. */
   selection = $state.raw<Anchor | null>(null);
+  /** Size of the scan, where 1 fits the width of its pane. */
+  zoom = $state(1);
   /** Size of the text, where 1 is normal. */
   scale = $state(Math.min(3, Math.max(0.6, Number(saved("scale", "1")) || 1)));
   /** The answer that is being written right now. */
@@ -150,7 +152,7 @@ class Editor {
   }
 
   /** Whether the pages list shows pictures. */
-  pictures = saved("pictures", "yes") === "yes";
+  pictures = $state(saved("pictures", "yes") === "yes");
 
   setPictures(shown: boolean): void {
     this.pictures = shown;
@@ -479,7 +481,10 @@ class Editor {
 
   async #on(event: ServerEvent): Promise<void> {
     if (event.type === "queue") {
-      this.paused = (await this.try(() => api.queue()))?.paused ?? this.paused;
+      const queue = await this.try(() => api.queue());
+      if (!queue) return;
+      this.paused = queue.paused;
+      if (queue.reason) this.say(`${queue.reason}. Reading is paused until you resume it.`);
       return;
     }
     if (event.type === "writing") {
@@ -577,6 +582,27 @@ class Editor {
     })();
     this.#saving = work;
     return work;
+  }
+
+  /** Waits until the last correction has arrived. */
+  async finish(): Promise<void> {
+    await this.#saving;
+  }
+
+  setZoom(zoom: number): void {
+    this.zoom = Math.min(5, Math.max(0.4, zoom));
+  }
+
+  /** Puts all pages that could not be read back in the queue. */
+  async readFailed(): Promise<void> {
+    const doc = this.doc;
+    const failed = doc?.pages.filter((p) => p.status === "failed" || p.status === "cancelled") ?? [];
+    if (!doc || !failed.length) return;
+    await this.try(async () => {
+      for (const page of failed) await api.readAgain(doc.id, page.number);
+      if (this.paused) await this.setPaused(false);
+      this.say(`Reading ${failed.length === 1 ? "1 page" : `${failed.length} pages`} again`);
+    });
   }
 
   setScale(scale: number): void {

@@ -2,7 +2,6 @@
   import { onMount } from "svelte";
   import { api, type Match } from "./api";
   import { editor } from "./editor.svelte";
-  import Icon from "./Icon.svelte";
   import Matches from "./Matches.svelte";
   import { placesOf } from "./text";
 
@@ -50,10 +49,6 @@
 </script>
 
 <aside aria-label="Find and replace">
-  <header>
-    <h2>Find and Replace</h2>
-    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close" title="Close"><Icon name="close" size={12} /></button>
-  </header>
   <form
     onsubmit={(event) => {
       event.preventDefault();
@@ -84,18 +79,6 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-  }
-
-  header {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 44px;
-    padding: 0 8px 0 16px;
-  }
-
-  h2 {
-    flex: 1;
   }
 
   form {

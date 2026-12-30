@@ -98,7 +98,7 @@ export const api = {
     call("POST", `/documents/${id}/pages/${number}/ocr`, { reader }),
   viewed: (document: string, number: number) =>
     call("PUT", "/viewed", { document, number }),
-  queue: () => json<{ paused: boolean }>("GET", "/queue"),
+  queue: () => json<Schemas["QueueState"]>("GET", "/queue"),
   setPaused: (paused: boolean) => json<{ paused: boolean }>("PUT", "/queue", { paused }),
   edit: (line: number, text: string, expected: string) =>
     json<Page>("PATCH", `/lines/${line}`, { text, expected }),

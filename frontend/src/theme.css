@@ -1,36 +1,31 @@
-/* The look of the whole app. It follows Apple's Human Interface Guidelines for macOS.
-   Decisions and alternatives: docs/design/2026-12-30-apple-ui.md */
+/* The look of the whole app, the same on every system. It follows the ideas of Apple's
+   guidelines, not the look of macOS. Decisions: docs/design/2026-12-30-unified-ui.md */
 
 :root {
   color-scheme: light dark;
 
-  /* Layers, from back to front */
-  --window: #ececef;
-  --sidebar: #f7f7f9;
+  /* Papers on a desk: only documents and what is being worked with are bright. */
+  --desk: #e7e9ed;
   --content: #ffffff;
-  --desk: #dedee3;
   --raised: #ffffff;
-  /* Controls */
-  --fill: rgb(0 0 0 / 6%);
-  --fill-strong: rgb(0 0 0 / 11%);
+  --window: var(--desk);
   --field: #ffffff;
-  /* Text */
-  --label: rgb(0 0 0 / 85%);
-  --secondary: rgb(0 0 0 / 58%);
-  --tertiary: rgb(0 0 0 / 40%);
-  --separator: rgb(0 0 0 / 11%);
-  /* The accent colour is the one chosen in System Settings, where that is known. */
-  --accent: #0070e0;
+  --fill: rgb(20 24 40 / 6%);
+  --fill-strong: rgb(20 24 40 / 11%);
+  --label: #1b1d22;
+  --secondary: #5d626e;
+  --tertiary: #8b909c;
+  --separator: rgb(20 24 40 / 11%);
+  /* The accent colour of the system, where the window can tell it. */
+  --accent: #4a63d8;
   /* Dark on light accent colours such as yellow, otherwise white. */
   --on-accent: oklch(from var(--accent) clamp(0, (0.8 - l) * 1000, 1) 0 0);
   /* The same colour for symbols and thin lines, dark enough to be seen on white. */
-  --accent-ink: oklch(from var(--accent) min(l, 0.56) c h);
-  --danger: #d70015;
+  --accent-ink: oklch(from var(--accent) min(l, 0.54) c h);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --danger: #c4261d;
   --success: #1c7a32;
-  --shadow: rgb(0 0 0 / 22%);
-  /* Controls that float over the scan and the text. See .glass below. */
-  --glass: rgb(255 255 255 / 78%);
-  --glass-edge: rgb(0 0 0 / 9%);
+  --shadow: rgb(20 24 40 / 18%);
 
   /* Meanings in the text. Each has a form as well, never only a colour. */
   --pointer: color-mix(in srgb, var(--accent) 24%, transparent);
@@ -49,44 +44,38 @@
   --blue: #b5ddfb;
   --purple: #dcc8f7;
 
-  /* Shapes. Corners inside each other share a centre, so inner ones are smaller. */
-  --radius: 8px;
+  /* Shapes */
+  --radius: 9px;
   --card: 12px;
-  --panel: 16px;
-  --capsule: 100px;
-  --gap: 8px;
-  --control: 28px;
+  --sheet: 14px;
+  --gap: 12px;
+  --control: 32px;
 
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
-    "Noto Sans", sans-serif;
-  /* Body, 13/16. The sizes below are the text styles of macOS. */
-  font-size: 13px;
-  line-height: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", sans-serif;
+  font-size: 13.5px;
+  line-height: 18px;
   color: var(--label);
   -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --window: #1a1a1c;
-    --sidebar: #28282b;
-    --content: #232325;
-    --desk: #2c2c2f;
-    --raised: #323234;
+    --desk: #131416;
+    --content: #1e2024;
+    --raised: #2a2c31;
+    --field: rgb(255 255 255 / 6%);
     --fill: rgb(255 255 255 / 8%);
     --fill-strong: rgb(255 255 255 / 15%);
-    --field: rgb(255 255 255 / 7%);
-    --label: rgb(255 255 255 / 88%);
-    --secondary: rgb(255 255 255 / 60%);
-    --tertiary: rgb(255 255 255 / 42%);
-    --separator: rgb(255 255 255 / 13%);
-    --accent: #0a7aff;
-    --danger: #ff6961;
+    --label: #eceef2;
+    --secondary: #a3a8b4;
+    --tertiary: #747a87;
+    --separator: rgb(255 255 255 / 11%);
+    --accent: #7d92f5;
+    --accent-ink: oklch(from var(--accent) max(l, 0.74) c h);
+    --accent-soft: color-mix(in srgb, var(--accent) 24%, transparent);
+    --danger: #ff7a70;
     --success: #4cd964;
-    --accent-ink: oklch(from var(--accent) max(l, 0.72) c h);
-    --shadow: rgb(0 0 0 / 60%);
-    --glass: rgb(62 62 66 / 80%);
-    --glass-edge: rgb(255 255 255 / 14%);
+    --shadow: rgb(0 0 0 / 55%);
     --pointer: color-mix(in srgb, var(--accent) 34%, transparent);
     --checked: #7a6000;
     --checked-line: #ffd60a;
@@ -104,57 +93,11 @@
   }
 }
 
+/* The accent colour of a Mac. Only its own window is told, see the folder "desktop". */
 @supports (color: -apple-system-control-accent) {
   :root {
     --accent: -apple-system-control-accent;
   }
-}
-
-/* Liquid Glass, drawn by macOS itself. Only the Mac window allows it, and only for things
-   that float. Elsewhere, and with less transparency, it is a plain surface. */
-.glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow:
-    0 0 0 0.5px var(--glass-edge),
-    0 2px 10px rgb(0 0 0 / 8%);
-}
-@supports (-apple-visual-effect: -apple-system-glass-material) {
-  @media not (prefers-reduced-transparency: reduce) {
-    .glass {
-      background: transparent;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      box-shadow: none;
-      -apple-visual-effect: -apple-system-glass-material;
-    }
-  }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass {
-    background: var(--raised);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-/* For small windows full of controls, which often cover text. */
-.glass.dense {
-  background: color-mix(in srgb, var(--raised) 72%, transparent);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass.dense {
-    background: var(--raised);
-  }
-}
-
-/* A row of controls in one capsule */
-.capsule {
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: var(--capsule);
 }
 
 @media (prefers-contrast: more) {
@@ -162,14 +105,6 @@
     --secondary: var(--label);
     --tertiary: var(--label);
     --separator: currentcolor;
-    --fill: transparent;
-  }
-
-  button,
-  input,
-  textarea,
-  select {
-    outline: 1px solid var(--separator);
   }
 }
 
@@ -191,30 +126,34 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: var(--window);
+  background: var(--desk);
   /* Labels are not text to be selected. The document's text turns it on again. */
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
 }
 
-/* Text styles of macOS */
-h1 {
+h1,
+h2,
+h3 {
   margin: 0;
-  font-size: 22px;
-  line-height: 26px;
+  text-wrap: balance;
+}
+h1 {
+  font-size: 26px;
+  line-height: 32px;
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 h2 {
-  margin: 0;
-  font-size: 13px;
-  line-height: 16px;
-  font-weight: 700;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
 }
 small,
 .footnote {
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--secondary);
 }
 p {
@@ -229,24 +168,24 @@ textarea {
   color: inherit;
 }
 
-/* Push button */
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   min-height: var(--control);
-  padding: 0 12px;
+  padding: 0 13px;
   border: 0;
-  border-radius: var(--capsule);
+  border-radius: var(--radius);
   background: var(--fill);
+  font-weight: 500;
   white-space: nowrap;
 }
 button:hover:not(:disabled) {
   background: var(--fill-strong);
 }
 button:active:not(:disabled) {
-  filter: brightness(0.88);
+  transform: scale(0.97);
 }
 button:disabled {
   color: var(--tertiary);
@@ -257,49 +196,72 @@ button.main {
   color: var(--on-accent);
 }
 button.main:hover:not(:disabled) {
-  background: var(--accent);
-  filter: brightness(1.07);
+  background: color-mix(in oklab, var(--accent) 88%, var(--on-accent));
 }
 button.main:disabled {
   background: var(--fill);
   color: var(--tertiary);
 }
-/* Without a visible border, for toolbars and lists */
+/* Without a background, for bars and lists */
 button.plain {
   min-width: var(--control);
-  padding: 0 6px;
+  padding: 0 7px;
   background: none;
 }
 button.plain:hover:not(:disabled) {
   background: var(--fill);
 }
 button.plain[aria-pressed="true"] {
-  background: var(--fill-strong);
+  background: var(--accent-soft);
   color: var(--accent-ink);
 }
 button.danger {
   color: var(--danger);
 }
 
+/* A choice between a few things that exclude each other */
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--fill);
+}
+.segments button {
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: none;
+  color: var(--secondary);
+}
+.segments button:hover:not([aria-pressed="true"]) {
+  color: var(--label);
+}
+.segments button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--label);
+  box-shadow: 0 1px 3px rgb(20 24 40 / 16%);
+}
+
 input:not([type="checkbox"], [type="radio"], [type="file"]),
 textarea,
 select {
   min-height: var(--control);
-  padding: 0 8px;
+  padding: 0 10px;
   border: 1px solid var(--separator);
   border-radius: var(--radius);
   background: var(--field);
 }
 textarea {
-  padding: 6px 10px;
+  padding: 7px 10px;
 }
+/* Drawn here, because every system gives them another height and shape. */
 select {
-  padding: 0 6px 0 10px;
-  border-radius: var(--capsule);
-}
-input[type="search"] {
-  border-radius: var(--capsule);
-  padding: 0 12px;
+  appearance: none;
+  padding-right: 28px;
+  background: var(--field)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23808694' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.500 3 3 3-3'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
 }
 input::placeholder,
 textarea::placeholder {
@@ -311,42 +273,65 @@ progress {
   accent-color: var(--accent);
 }
 progress {
-  height: 6px;
+  appearance: none;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--fill-strong);
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--accent);
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 :focus {
   outline: none;
 }
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 
-/* Sheets: a card over its window, which is dimmed */
+/* What lies above everything else: menus, the box for selected text, messages */
+.float {
+  border-radius: var(--sheet);
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--separator),
+    0 12px 36px var(--shadow);
+}
+
 dialog {
-  width: 440px;
+  width: 460px;
   max-width: calc(100vw - 40px);
   max-height: calc(100vh - 40px);
-  padding: 20px;
+  padding: 24px;
   border: 0;
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--raised);
   color: var(--label);
   box-shadow:
-    0 0 0 0.5px var(--separator),
-    0 18px 50px var(--shadow);
+    0 0 0 1px var(--separator),
+    0 24px 70px var(--shadow);
 }
 dialog::backdrop {
-  background: rgb(0 0 0 / 28%);
+  background: rgb(10 12 20 / 38%);
 }
 dialog h2 {
-  margin-bottom: 14px;
-  font-size: 15px;
-  line-height: 20px;
+  margin-bottom: 16px;
+  font-size: 19px;
+  line-height: 24px;
 }
 dialog fieldset {
   margin: 0 0 14px;
-  padding: 12px 14px;
+  padding: 14px;
   border: 0;
   border-radius: var(--card);
   background: var(--fill);
@@ -357,7 +342,7 @@ dialog legend {
   width: 100%;
   margin-bottom: 8px;
   padding: 0;
-  font-weight: 700;
+  font-weight: 650;
 }
 dialog legend + * {
   clear: both;
@@ -369,13 +354,13 @@ dialog fieldset > * + label {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 .choices button {
-  min-width: 76px;
+  min-width: 84px;
 }
 .warn {
-  padding: 8px 12px;
+  padding: 9px 12px;
   border-radius: var(--card);
   background: var(--orange);
 }

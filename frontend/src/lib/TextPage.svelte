@@ -332,7 +332,7 @@
     margin: 0 0 6px 60px;
     font-size: 11px;
     line-height: 20px;
-    font-weight: 600;
+    font-weight: 650;
     color: var(--secondary);
   }
 
@@ -353,18 +353,19 @@
   }
 
   h2 select {
-    width: 112px;
-    min-height: 20px;
+    width: 116px;
+    min-height: 24px;
     margin-left: 6px;
     border: 0;
-    background: none;
+    background-color: var(--fill);
     font-size: 12px;
+    font-weight: 500;
     color: var(--secondary);
-    opacity: 0;
+    opacity: 0.55;
   }
 
   .page:hover h2 select,
-  h2 select:focus {
+  h2 select:focus-visible {
     opacity: 1;
   }
 
@@ -512,6 +513,11 @@
     background: var(--fill);
     font-weight: 600;
     white-space: normal;
+  }
+
+  /* Finished text is set like a book. Lines stay plain, because they are for comparing. */
+  .reading {
+    font-family: ui-serif, "New York", "Sitka Text", Cambria, Georgia, serif;
   }
 
   p:not(.status) {

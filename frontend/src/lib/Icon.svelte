@@ -1,7 +1,11 @@
 <script lang="ts" module>
-  // Drawn for this app in the style of macOS: 18 x 18, lines of 1.5. Apple's own symbols
-  // may only be used on Apple's platforms, and this app is meant for Windows too.
+  // Drawn for this app: 18 x 18, lines of 1.5. Symbols of a system may only be used there.
   const shapes = {
+    shelf: "M3 3.500h3v11H3zM7.500 3.500h3v11h-3zM12 4.300l2.600-.700 2.400 10.300-2.700.700z",
+    both: "M2.500 3.500h5.500v11H2.500zM10 3.500h5.500v11H10z",
+    scan: "M4.500 2.500h9v13h-9zM4.500 9h9",
+    text: "M3.500 4.500h11M3.500 9h11M3.500 13.500h7",
+    fit: "M2.500 9h13M5.500 6 2.500 9l3 3M12.500 6l3 3-3 3",
     sidebar: "M2.5 5a1.5 1.5 0 0 1 1.5-1.5h10A1.5 1.5 0 0 1 15.500 5v8a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 13zM7 3.500v11M4.300 6h1M4.300 8.200h1",
     back: "M11 3.500 5.500 9l5.500 5.500",
     next: "M7 3.500 12.500 9 7 14.500",

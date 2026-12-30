@@ -2,7 +2,6 @@
   import type { Color, Highlight } from "./api";
   import Colors from "./Colors.svelte";
   import { editor } from "./editor.svelte";
-  import Icon from "./Icon.svelte";
   import { cut } from "./text";
 
   const LIMIT = 300;
@@ -35,10 +34,6 @@
 </script>
 
 <aside aria-label="Highlights">
-  <header>
-    <h2>Highlights</h2>
-    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close"><Icon name="close" size={12} /></button>
-  </header>
   <div class="filter">
     <select aria-label="Which highlights" bind:value={shown}>
       {#each Object.entries(names) as [value, name] (value)}<option {value}>{name}</option>{/each}
@@ -89,18 +84,6 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-  }
-
-  header {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 44px;
-    padding: 0 8px 0 16px;
-  }
-
-  h2 {
-    flex: 1;
   }
 
   .filter,

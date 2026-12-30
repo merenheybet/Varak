@@ -2,56 +2,62 @@
   import { onMount } from "svelte";
   import Alert from "./lib/Alert.svelte";
   import ChatPanel from "./lib/ChatPanel.svelte";
-  import { item, press, run } from "./lib/commands.svelte";
+  import { menus, press, run } from "./lib/commands.svelte";
+  import Dock from "./lib/Dock.svelte";
   import { editor } from "./lib/editor.svelte";
   import ExportDialog from "./lib/ExportDialog.svelte";
+  import Films from "./lib/Films.svelte";
   import FindPanel from "./lib/FindPanel.svelte";
+  import Header from "./lib/Header.svelte";
   import HighlightPanel from "./lib/HighlightPanel.svelte";
-  import Library from "./lib/Library.svelte";
+  import Icon from "./lib/Icon.svelte";
   import OpenDialog from "./lib/OpenDialog.svelte";
   import Preparing from "./lib/Preparing.svelte";
   import ScanPane from "./lib/ScanPane.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
-  import Sidebar from "./lib/Sidebar.svelte";
-  import Tabs from "./lib/Tabs.svelte";
+  import Shelf from "./lib/Shelf.svelte";
   import TextPane from "./lib/TextPane.svelte";
-  import Toolbar from "./lib/Toolbar.svelte";
 
   let dropped = $state<File | null>(null);
   let dragging = $state(false);
   let share = $state(50);
   let panes = $state<HTMLElement>();
   let width = $state(innerWidth);
-  /** The sidebar takes the whole height of the window, next to everything else. */
-  const beside = $derived(
-    !!editor.doc && !editor.doc.prepare && editor.sidebar && !editor.narrow,
-  );
-  // Below this, the pages list would leave too little room for scan and text.
+  const titles = { find: "Find and Replace", highlights: "Highlights", chat: "Chat" };
+  // Below this, the page strip would leave too little room for scan and text.
   $effect(() => {
-    editor.narrow = width < (editor.panel ? 1180 : 860);
+    editor.narrow = width < (editor.panel ? 1080 : 780);
   });
 
   onMount(() => {
-    // The menu bar of a desktop window sends its commands here.
+    // The window around the app can have a menu bar, which sends its commands here.
     const command = (event: Event) => run((event as CustomEvent<string>).detail);
     addEventListener("ocrllm-command", command);
+    // A file that was given to the app from outside, such as from the Finder.
+    const given = (event: Event) => {
+      dropped = (event as CustomEvent<File>).detail;
+      editor.sheet = "open";
+    };
+    addEventListener("ocrllm-file", given);
+    // Before the window closes, a line that is still being typed in is saved.
+    const shell = (window as { OCRLLM?: { finish?: () => Promise<void> } }).OCRLLM;
+    if (shell)
+      shell.finish = async () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        await editor.finish();
+      };
     const stop = editor.start();
     return () => {
       stop();
       removeEventListener("ocrllm-command", command);
+      removeEventListener("ocrllm-file", given);
     };
   });
 
-  // Tells a desktop window which of its menu items make sense now, and their names.
+  // The menu bar is made from the same list as everything else.
   $effect(() => {
-    const shell = (window as { OCRLLM?: { menu?: (state: unknown) => void } }).OCRLLM;
-    shell?.menu?.({
-      document: item("find").enabled,
-      sidebar: item("sidebar").title,
-      highlights: item("highlights").title,
-      chat: item("chat").title,
-      pause: item("pause").title,
-    });
+    const shell = (window as { OCRLLM?: { menu?: (menus: unknown) => void } }).OCRLLM;
+    shell?.menu?.(menus());
   });
 
   function resize(event: PointerEvent) {
@@ -63,8 +69,9 @@
       share = Math.min(75, Math.max(25, ((at.clientX - box.left) / box.width) * 100));
     };
     bar.addEventListener("pointermove", move);
-    bar.addEventListener("lostpointercapture", () =>
-      bar.removeEventListener("pointermove", move), { once: true });
+    bar.addEventListener("lostpointercapture", () => bar.removeEventListener("pointermove", move), {
+      once: true,
+    });
   }
 
   const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
@@ -91,16 +98,15 @@
 />
 
 <div class="app">
-  {#if beside}<Sidebar />{/if}
-  <div class="rest">
-    <Toolbar {beside} />
-    <Tabs />
-    {#if !editor.doc}
-      <Library />
-    {:else if editor.doc.prepare}
-      <Preparing doc={editor.doc} />
-    {:else}
-      <main>
+  <Header />
+  {#if !editor.doc}
+    <Shelf />
+  {:else if editor.doc.prepare}
+    <Preparing doc={editor.doc} />
+  {:else}
+    <main>
+      {#if editor.sidebar && !editor.narrow}<Films />{/if}
+      <div class="stage">
         <div class={["panes", editor.panes]} bind:this={panes} style:--share="{share}%">
           {#if editor.panes !== "text"}<ScanPane />{/if}
           {#if editor.panes === "both"}
@@ -122,20 +128,25 @@
           {/if}
           {#if editor.panes !== "scan"}<TextPane />{/if}
         </div>
-        {#if editor.panel}
-          <div class="inspector glass">
-            {#if editor.panel === "chat"}<ChatPanel />
-            {:else if editor.panel === "find"}<FindPanel />
-            {:else}<HighlightPanel />{/if}
-          </div>
-        {/if}
-      </main>
-    {/if}
-  </div>
+        <Dock />
+      </div>
+      {#if editor.panel}
+        <div class="drawer">
+          <header>
+            <h2>{titles[editor.panel]}</h2>
+            <button class="plain" aria-label="Close" title="Close" onclick={() => (editor.panel = null)}><Icon name="close" size={14} /></button>
+          </header>
+          {#if editor.panel === "chat"}<ChatPanel />
+          {:else if editor.panel === "find"}<FindPanel />
+          {:else}<HighlightPanel />{/if}
+        </div>
+      {/if}
+    </main>
+  {/if}
   {#if !editor.connected}
     <div class="notice bad" role="alert">The connection to the backend was lost. Trying again…</div>
   {:else if editor.notice}
-    <div class="notice glass dense" role="status">{editor.notice}</div>
+    <div class="notice float" role="status">{editor.notice}</div>
   {/if}
   {#if dragging}<div class="drop">Drop to open</div>{/if}
 </div>
@@ -158,22 +169,22 @@
 <style>
   .app {
     display: flex;
-    height: 100%;
-  }
-
-  .rest {
-    flex: 1;
-    display: flex;
     flex-direction: column;
-    min-width: 0;
+    height: 100%;
   }
 
   main {
     flex: 1;
     display: flex;
-    gap: var(--gap);
     min-height: 0;
-    padding: 0 var(--gap) var(--gap);
+  }
+
+  .stage {
+    container: stage / inline-size;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 
   .panes {
@@ -181,15 +192,21 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    min-width: 0;
     min-height: 0;
+    padding: 0 8px 12px;
   }
 
   .panes.both {
-    grid-template-columns: minmax(0, var(--share)) var(--gap) minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--share)) 10px minmax(0, 1fr);
   }
 
-  /* The gap between the panes, with a handle that shows when it is needed. */
+  /* A single sheet is easier to read if it is not as wide as the window. */
+  .panes.text {
+    grid-template-columns: minmax(0, 980px);
+    justify-content: center;
+  }
+
+  /* The gap between the sheets, with a handle that shows when it is needed. */
   .divider {
     position: relative;
     touch-action: none;
@@ -199,13 +216,14 @@
   .divider::after {
     content: "";
     position: absolute;
-    top: calc(50% - 18px);
-    left: 2px;
+    top: calc(50% - 20px);
+    left: 3px;
     width: 4px;
-    height: 36px;
+    height: 40px;
     border-radius: 2px;
     background: var(--tertiary);
     opacity: 0;
+    transition: opacity 120ms;
   }
 
   .divider:hover::after,
@@ -213,40 +231,72 @@
     opacity: 1;
   }
 
-  .inspector {
+  .drawer {
     flex: none;
-    width: 320px;
+    display: flex;
+    flex-direction: column;
+    width: 330px;
     min-height: 0;
-    border-radius: var(--panel);
+    margin: 4px 12px 12px 0;
+    border-radius: var(--sheet);
     overflow: hidden;
+    background: var(--content);
+    box-shadow:
+      0 0 0 1px var(--separator),
+      0 4px 16px rgb(20 24 40 / 8%);
+  }
+
+  .drawer > header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 10px 8px 4px 18px;
+  }
+
+  h2 {
+    flex: 1;
+  }
+
+  .drawer > :global(aside) {
+    flex: 1;
+    height: auto;
+    min-height: 0;
   }
 
   .notice {
     position: fixed;
     left: 50%;
-    bottom: 20px;
+    top: 60px;
     z-index: 20;
     max-width: min(560px, 90vw);
     transform: translateX(-50%);
-    padding: 9px 18px;
-    border-radius: 20px;
+    padding: 10px 18px;
+    animation: drop 180ms ease-out;
+  }
+
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -10px);
+    }
   }
 
   .bad {
+    border-radius: var(--sheet);
     background: var(--danger);
     color: var(--content);
   }
 
   .drop {
     position: fixed;
-    inset: 8px;
+    inset: 10px;
     z-index: 40;
     display: grid;
     place-items: center;
-    border: 3px solid var(--accent);
-    border-radius: var(--panel);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    font-size: 22px;
+    border: 3px dashed var(--accent-ink);
+    border-radius: 20px;
+    background: var(--accent-soft);
+    font-size: 24px;
     font-weight: 700;
     pointer-events: none;
   }

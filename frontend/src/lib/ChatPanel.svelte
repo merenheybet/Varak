@@ -30,17 +30,9 @@
 </script>
 
 <aside aria-label="Chat">
-  <header>
-    <h2>Chat</h2>
-    <button
-      class="plain"
-      disabled={!editor.messages.length}
-      onclick={() => editor.id && editor.try(() => api.clearMessages(editor.id!))}
-    >
-      Clear
-    </button>
-    <button class="plain" onclick={() => (editor.panel = null)} aria-label="Close chat"><Icon name="close" size={12} /></button>
-  </header>
+  {#if editor.messages.length}
+    <button class="plain clear" onclick={() => editor.id && editor.try(() => api.clearMessages(editor.id!))}>Clear Chat</button>
+  {/if}
   <div class="list" bind:this={list} aria-live="polite">
     {#each editor.messages as message (message.id)}
       <div class={["message", message.role, message.state === "failed" && "failed"]}>
@@ -137,16 +129,10 @@
     height: 100%;
   }
 
-  header {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 44px;
-    padding: 0 8px 0 16px;
-  }
-
-  h2 {
-    flex: 1;
+  .clear {
+    align-self: flex-end;
+    margin-right: 10px;
+    color: var(--secondary);
   }
 
   .list {

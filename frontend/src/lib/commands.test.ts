@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import menu from "../../../shell/src/menu.rs?raw";
 // Read as text, because the list itself needs a browser.
 import list from "./commands.svelte.ts?raw";
 
@@ -9,27 +8,15 @@ const own = new Map(
     /shortcut: "([^"]+)"/.exec(m[0])?.[1],
   ]),
 );
+const bar = list.slice(list.indexOf("export const bar"), list.indexOf("export const menus"));
 
-describe("the menu bar", () => {
-  const items = [...menu.matchAll(/\("(\w+)", "[^"]*", "([^"]*)", (?:true|false)\)/g)].filter((m) => m[2]);
-  it("knows the same commands and shortcuts as the interface", () => {
-    expect(items.length).toBeGreaterThan(15);
-    const plain = (keys: string) =>
-      keys.toLowerCase().replace("cmdorctrl", "mod").replace("cmd", "mod").replace("+-", "+minus").split("+").sort().join("+");
-    for (const [, id, keys] of items) {
-      expect(own.has(id!), id).toBe(true);
-      const shortcut = own.get(id!);
-      if (shortcut) expect(plain(keys!), id).toBe(plain(shortcut));
-    }
+describe("commands", () => {
+  it("are all in the menu bar, as a button cannot be the only way", () => {
+    expect(own.size).toBeGreaterThan(25);
+    expect([...own.keys()].filter((id) => !bar.includes(`"${id}"`))).toEqual([]);
   });
-  it("has every command, as the toolbar cannot be the only place", () => {
-    const missing = [...own.keys()].filter((id) => !menu.includes(`"${id}"`));
-    expect(missing).toEqual([]);
-  });
-});
 
-describe("shortcuts", () => {
-  it("are used only once, and not for what the Mac reserves", () => {
+  it("use every shortcut only once, and none that the Mac reserves", () => {
     const used = [...own.values()].filter(Boolean);
     expect(new Set(used).size).toBe(used.length);
     for (const reserved of ["mod+.", "mod+h", "mod+q", "mod+m", "mod+tab"])

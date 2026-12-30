@@ -56,7 +56,7 @@ export const commands = {
   next: { title: () => "Next Marked Word", run: () => editor.check(), shortcut: "mod+;", document: true, typing: true },
   previous: { title: () => "Previous Marked Word", run: () => editor.check(true), shortcut: "shift+mod+;", document: true, typing: true },
   settle: { title: () => "Confirm Marked Word", run: () => editor.checking && void editor.settle(), shortcut: "mod+enter", document: true },
-  sidebar: { title: () => (editor.sidebar ? "Hide Sidebar" : "Show Sidebar"), run: () => editor.setSidebar(!editor.sidebar), shortcut: "ctrl+mod+s", document: true, typing: true },
+  sidebar: { title: () => (editor.sidebar ? "Hide Page Strip" : "Show Page Strip"), run: () => editor.setSidebar(!editor.sidebar), shortcut: "ctrl+mod+s", document: true, typing: true },
   highlights: { title: () => (editor.panel === "highlights" ? "Hide Highlights" : "Show Highlights"), run: panel("highlights"), shortcut: "shift+mod+h", document: true, typing: true },
   chat: { title: () => (editor.panel === "chat" ? "Hide Chat" : "Show Chat"), run: panel("chat"), shortcut: "shift+mod+k", document: true, typing: true },
   lines: { title: () => "Text as Lines", run: () => editor.setView("lines"), shortcut: "mod+1", document: true, typing: true },
@@ -67,6 +67,11 @@ export const commands = {
   larger: { title: () => "Larger Text", run: () => editor.setScale(editor.scale * 1.1), shortcut: "mod+plus", document: true, typing: true },
   smaller: { title: () => "Smaller Text", run: () => editor.setScale(editor.scale / 1.1), shortcut: "mod+minus", document: true, typing: true },
   normal: { title: () => "Actual Text Size", run: () => editor.setScale(1), shortcut: "mod+0", document: true, typing: true },
+  zoomIn: { title: () => "Zoom In on Scan", run: () => editor.setZoom(editor.zoom * 1.25), shortcut: "alt+mod+plus", document: true, typing: true },
+  zoomOut: { title: () => "Zoom Out of Scan", run: () => editor.setZoom(editor.zoom / 1.25), shortcut: "alt+mod+minus", document: true, typing: true },
+  zoomFit: { title: () => "Fit Scan to Width", run: () => editor.setZoom(1), shortcut: "alt+mod+0", document: true, typing: true },
+  pictures: { title: () => (editor.pictures ? "Show Page Numbers Only" : "Show Page Pictures"), run: () => editor.setPictures(!editor.pictures), document: true },
+  readFailed: { title: () => "Read Failed Pages Again", run: () => void editor.readFailed(), document: true },
   pause: { title: () => (editor.paused ? "Resume Reading" : "Pause Reading"), run: () => void editor.setPaused(!editor.paused) },
 } satisfies Record<string, Command>;
 
@@ -84,6 +89,22 @@ export function item(name: CommandName): Item {
   };
 }
 
+/** Where each command is in a menu bar. null draws a line. */
+export const bar: [string, (CommandName | null)[]][] = [
+  ["File", ["open", "library", null, "close", "export"]],
+  ["Edit", ["undo", "redo", null, "find"]],
+  ["View", ["both", "scan", "text", null, "lines", "full", null, "zoomIn", "zoomOut", "zoomFit", null, "larger", "smaller", "normal", null, "sidebar", "pictures", null, "highlights", "chat"]],
+  ["Document", ["next", "previous", "settle", null, "pause", "readFailed"]],
+  ["App", ["settings"]],
+];
+
+/** The menu bar as data, for the window around the app. */
+export const menus = () =>
+  bar.map(([title, names]) => ({
+    title,
+    items: names.map((name) => name && { id: name, title: item(name).title, keys: (commands[name] as Command).shortcut ?? "", enabled: item(name).enabled }),
+  }));
+
 /** What a button tells when pointing at it. */
 export const tip = (name: CommandName): string => {
   const { title, keys } = item(name);
@@ -100,7 +121,7 @@ export function press(event: KeyboardEvent): void {
   // The menu bar of a desktop window has the same shortcuts and would run them again.
   if ((window as { OCRLLM?: { menu?: unknown } }).OCRLLM?.menu) return;
   if (!(event.metaKey || event.ctrlKey) || editor.busyWithSheet) return;
-  const typing = (event.target as HTMLElement).matches("input, textarea, select");
+  const typing = event.target instanceof Element && event.target.matches("input, textarea, select");
   const names: Record<string, string> = { "=": "plus", "+": "plus", "-": "minus", ":": ";", _: "minus" };
   const pressed = names[event.key] ?? event.key.toLowerCase();
   for (const [name, command] of Object.entries(commands) as [string, Command][]) {
@@ -112,6 +133,7 @@ export function press(event: KeyboardEvent): void {
     // Plus needs Shift on many keyboards.
     if (key !== "plus" && event.shiftKey !== parts.includes("shift")) continue;
     if (mac && event.ctrlKey !== parts.includes("ctrl")) continue;
+    if (event.altKey !== parts.includes("alt")) continue;
     event.preventDefault();
     return run(name);
   }

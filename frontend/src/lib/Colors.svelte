@@ -22,6 +22,12 @@
 </div>
 
 <style>
+  @media (prefers-color-scheme: dark) {
+    button {
+      filter: brightness(1.45) saturate(1.1);
+    }
+  }
+
   div {
     display: flex;
     gap: 6px;

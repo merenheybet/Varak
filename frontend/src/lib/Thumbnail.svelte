@@ -2,7 +2,7 @@
   import { api, type Doc } from "./api";
   import { near } from "./near";
 
-  let { page, doc }: { page: Doc["pages"][number]; doc: string } = $props();
+  let { page, doc, width = 300 }: { page: Doc["pages"][number]; doc: string; width?: number } = $props();
 
   let visible = $state(false);
   let picture = $state<string | null>(null);
@@ -13,7 +13,7 @@
     let gone = false;
     let url: string | null = null;
     void api
-      .image(doc, page.number, 300, page.angle)
+      .image(doc, page.number, width, page.angle)
       .then((blob) => {
         if (!gone) picture = url = URL.createObjectURL(blob);
       })
@@ -33,8 +33,6 @@
 <style>
   div {
     width: 100%;
-    max-width: 104px;
-    max-height: 160px;
     background: #fff;
     border-radius: 4px;
     box-shadow: 0 0 0 0.5px rgb(0 0 0 / 25%), 0 1px 3px rgb(0 0 0 / 18%);

@@ -22,7 +22,7 @@
 </script>
 
 <form
-  class="glass dense"
+  class="float"
   style:left="{left}px"
   style:top="{top}px"
   onsubmit={(event) => {
@@ -57,7 +57,6 @@
     z-index: 5;
     width: 336px;
     padding: 12px;
-    border-radius: 18px;
     user-select: none;
     -webkit-user-select: none;
   }
