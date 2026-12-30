@@ -1,6 +1,0 @@
-{
-  "name": "ocrllm-shell",
-  "private": true,
-  "scripts": { "build": "tauri build", "dev": "tauri build --debug --no-bundle" },
-  "devDependencies": { "@tauri-apps/cli": "2.13.1" }
-}

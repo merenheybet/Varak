@@ -80,6 +80,11 @@
 <svelte:window
   bind:innerWidth={width}
   onkeydown={press}
+  oncontextmenu={(event) => {
+    // The menu of a browser only helps where there is text to copy or to paste.
+    const at = event.target as HTMLElement;
+    if (!at.closest("input, textarea") && getSelection()?.isCollapsed !== false) event.preventDefault();
+  }}
   ondragover={(event) => {
     event.preventDefault();
     dragging = hasFiles(event);

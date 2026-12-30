@@ -4,6 +4,7 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Menu from "./Menu.svelte";
 
+  const shell = (window as { OCRLLM?: { window?: (what: "minimize" | "maximize" | "close") => void } }).OCRLLM;
   let menu = $state<{ x: number; y: number; right: boolean } | null>(null);
   const ready = $derived(!!editor.doc && !editor.doc.prepare);
   const part = (id: string) => {
@@ -98,6 +99,16 @@
     }}><Icon name="more" /></button
   >
 </header>
+{#if shell?.window}
+  <!-- Windows leaves these to a window that fills its whole frame. -->
+  <div class="frame">
+    {#each [["minimize", "Minimize", "M3.500 9h11"], ["maximize", "Maximize", "M4 4h10v10H4z"], ["close", "Close", "M4 4l10 10M14 4 4 14"]] as const as [what, title, shape] (what)}
+      <button class={["plain", what]} aria-label={title} {title} tabindex="-1" onclick={() => shell.window!(what)}>
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><path d={shape} /></svg>
+      </button>
+    {/each}
+  </div>
+{/if}
 {#if menu}<Menu items={more} at={menu} close={() => (menu = null)} />{/if}
 
 <style>
@@ -117,6 +128,30 @@
 
   :global(.on-windows) header {
     padding-right: 146px;
+  }
+
+  .frame {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 3;
+    display: flex;
+  }
+
+  .frame button {
+    width: 46px;
+    min-height: 34px;
+    border-radius: 0;
+  }
+
+  .frame .close:hover:not(:disabled) {
+    opacity: 1;
+    background: #c42b1c;
+    color: #fff;
+  }
+
+  .frame .close {
+    opacity: 1;
   }
 
   .shelf[aria-current] {

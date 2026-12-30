@@ -39,7 +39,9 @@ FILE_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
 IMAGE_WIDTHS = (300, 1200, 2400)
 CACHE_BYTES = 500_000_000
 # Where the desktop window loads the interface from, on macOS and on Windows.
-WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost"]
+# The Mac window shows the interface under this address. On Windows, the interface has the
+# address of the backend itself, so nothing has to be allowed there.
+WINDOW_ORIGINS = ["app://ocrllm"]
 
 
 class Events:
@@ -216,7 +218,7 @@ def create_app(data: Path, token: str, read=None, models=None, keys=None) -> Fas
         # The host check stops websites that point their own name at this computer.
         host = (request.headers.get("host") or "").rsplit(":", 1)[0]
         origin = request.headers.get("origin")
-        local = ("127.0.0.1", "localhost", "tauri.localhost")
+        local = ("127.0.0.1", "localhost", "ocrllm")
         origin_host = (origin or "").split("://")[-1].rsplit(":", 1)[0]
         if host not in local or (origin and origin_host not in local):
             return JSONResponse({"detail": "not allowed"}, 403)

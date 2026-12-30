@@ -299,6 +299,14 @@ progress::-moz-progress-bar {
   outline-offset: 2px;
 }
 
+/* Windows moves its windows by these places. The Mac window listens for the mouse. */
+.on-windows [data-drag] {
+  app-region: drag;
+}
+.on-windows [data-drag] :is(button, input, select, .tab) {
+  app-region: no-drag;
+}
+
 /* What lies above everything else: menus, the box for selected text, messages */
 .float {
   border-radius: var(--sheet);

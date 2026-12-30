@@ -5,6 +5,8 @@ const backend = process.env.OCRLLM_BACKEND ?? "http://127.0.0.1:8765";
 
 export default defineConfig({
   plugins: [svelte()],
+  // The windows show the interface under different addresses.
+  base: "./",
   build: { target: "safari16" },
   server: {
     host: "127.0.0.1",
